@@ -606,6 +606,79 @@ def heartbeat():
     return norm(x, 0.95)
 
 
+# --- 心臓の音の候補(GameConfig.HEART_SOUND で選ぶ)。どれも1拍 0.5秒:「ドック」が 0秒、「ドックン」が 0.19秒 ---
+
+def _heart_pair(dok, dokun, drive=1.4):
+    d = 0.5
+    x = mix(at(dok, 0.0, d), at(dokun, 0.19, d))
+    x = np.tanh(x * drive) / np.tanh(drive)
+    return norm(x, 0.95)
+
+
+def heartbeat_a():
+    # A: やわらかい「ドクン」(本物の心臓に近い、低くて丸い音。スマホでも聞こえるように少しだけ倍音)
+    def beat(f0, length, amp):
+        t = t_of(length)
+        body = tone(glide(f0, f0 * 0.55, length, 0.4), length) * env_exp(length, length * 0.3, 0.004)
+        over = tone(glide(f0 * 2.2, f0 * 1.4, length, 0.5), length) * env_exp(length, length * 0.12, 0.003) * 0.3
+        soft = lowpass(noise(length), 350) * env_exp(length, 0.02, 0.002) * 0.6
+        return (body + over + soft) * amp
+    return _heart_pair(beat(95, 0.13, 0.6), beat(80, 0.2, 1.0), 1.8)
+
+
+def heartbeat_b():
+    # B: ゴムの「ボヨン」(大きく上がって下がる・ぷるぷるふるえる。やわらかいゴムのおもちゃ)
+    def boing(f0, fp, f1, length, amp):
+        t = t_of(length)
+        n = len(t)
+        up = int(n * 0.12)
+        f = np.concatenate([np.linspace(f0, fp, up), np.geomspace(fp, f1, n - up)])
+        f = f * (1.0 + 0.1 * np.sin(2 * np.pi * 14 * t) * np.exp(-t / 0.12))
+        body = lowpass(tone(f, length, "tri"), 1400) * env_exp(length, length * 0.45, 0.004)
+        thump = thud(110, 60, length, 0.03) * 0.6
+        return (body + thump) * amp
+    return _heart_pair(boing(140, 300, 120, 0.15, 0.55), boing(120, 340, 95, 0.28, 1.0))
+
+
+def heartbeat_c():
+    # C: 太鼓の「ドッ・ドン!」(和太鼓のような、はっきりした打つ音。ばちの「カッ」も少し)
+    def drum(f0, length, amp):
+        t = t_of(length)
+        f = glide(f0, f0 * 0.6, length, 0.3)
+        body = np.zeros(len(t))
+        for ratio, a, dk in [(1.0, 1.0, 1.0), (1.59, 0.45, 0.5), (2.14, 0.25, 0.3)]:
+            body += tone(f * ratio, length) * a * np.exp(-t / (length * 0.35 * dk))
+        stick = bandpass(noise(length), 1200, 3500) * env_exp(length, 0.008, 0.0005) * 0.5
+        return (body * np.minimum(t / 0.002, 1.0) + stick) * amp
+    return _heart_pair(drum(150, 0.14, 0.55), drum(120, 0.26, 1.0), 1.6)
+
+
+def heartbeat_d():
+    # D: マンガの「ドックン!」+「ビヨヨ〜ン」(映画『マスク』のような大げさなバネの音。2つ目が大きくびよよんとゆれる)
+    def thump(f0, length, amp):
+        return thud(f0, f0 * 0.5, length, length * 0.3) * amp
+    def sproing(length, amp):
+        t = t_of(length)
+        f = 190 + 230 * np.minimum(t / 0.05, 1.0) * np.exp(-t / 0.18)
+        f = f * (1.0 + 0.16 * np.sin(2 * np.pi * 17 * t) * np.exp(-t / 0.2))
+        return lowpass(tone(f, length, "tri"), 1800) * env_exp(length, length * 0.4, 0.003) * amp
+    dok = thump(120, 0.12, 0.6)
+    dokun = mix(thump(110, 0.18, 0.9), sproing(0.3, 0.75))
+    return _heart_pair(dok, dokun, 1.3)
+
+
+def heartbeat_e():
+    # E: ゴムまりの「ポン・ポーン」(高めで軽く、かわいい。弾むボール)
+    def pon(f0, length, amp):
+        t = t_of(length)
+        f = np.concatenate([np.linspace(f0 * 0.7, f0 * 1.25, int(len(t) * 0.08)),
+                            np.geomspace(f0 * 1.25, f0 * 0.8, len(t) - int(len(t) * 0.08))])
+        body = tone(f, length) * env_exp(length, length * 0.35, 0.002)
+        body += tone(f * 2.0, length) * env_exp(length, length * 0.15, 0.002) * 0.25
+        return body * amp
+    return _heart_pair(pon(330, 0.12, 0.55), pon(250, 0.22, 1.0), 1.2)
+
+
 def bgm_ending():
     # 試合の終わり(試合終了 → 表彰台 → 称号発表): わくわくする行進曲(ト長調、112bpm、8小節)。小太鼓がだんだん大きく
     bpm, bars = 112, 8
@@ -1355,6 +1428,8 @@ SOUNDS = {
     "shh": shh, "wind_gust": wind_gust, "gull": gull,
     "water_pyuu": water_pyuu, "zazaa": zazaa, "bashaa": bashaa,
     "heartbeat": heartbeat,
+    "heartbeat_a": heartbeat_a, "heartbeat_b": heartbeat_b, "heartbeat_c": heartbeat_c,
+    "heartbeat_d": heartbeat_d, "heartbeat_e": heartbeat_e,
     "sigh": sigh,
     "prank_erase": prank_erase, "prank_write": prank_write, "prank_laugh": prank_laugh,
 }

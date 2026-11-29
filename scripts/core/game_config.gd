@@ -281,6 +281,9 @@ const ONI_SHADOW_RANGE := 3.0
 const ONI_SHADOW_ALPHA := 0.8
 ## 鬼が自分のうしろ(影がのびる距離 ONI_SHADOW_RANGE の中)にいる間の「ドキドキ」(心臓の音「ドク・ドクン」):
 ## 3mあたり = 1分に70回・小さめ → すぐうしろ = 1分に140回・いちばん大きく。鳴っている間は BGM を下げる(半分くらい)
+## 心臓の音のファイル(assets/sounds/ の名前)。候補: "heartbeat"(ボヨンと弾む)/ "heartbeat_a"(やわらかいドクン)/
+## "heartbeat_b"(ゴムのボヨン)/ "heartbeat_c"(太鼓のドッ・ドン)/ "heartbeat_d"(マスク風のビヨヨ〜ン)/ "heartbeat_e"(ゴムまりのポン・ポーン)
+const HEART_SOUND := "heartbeat"
 const HEART_BPM_FAR := 70.0
 const HEART_BPM_NEAR := 140.0
 const HEART_DB_FAR := -9.0

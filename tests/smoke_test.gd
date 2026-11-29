@@ -415,6 +415,12 @@ func _check_heart() -> void:
 	for i in 10:
 		v.sync(s, 0.05)
 	_check(v.oni_near_level() > 0.0, "ドキドキ: 鬼が離れても、すぐには止まらない(少しずつ小さく)")
+	# ロビーの間(うしろで教室が動いていても)は鳴らさない
+	v.heart_enabled = false
+	v.sync(s, 0.05)
+	_check(v.oni_near_level() == 0.0, "ドキドキ: ロビーの間は鳴らさない")
+	v.heart_enabled = true
+	_check(Sfx.get_stream(GameConfig.HEART_SOUND) != null, "ドキドキ: 心臓の音のファイルがある(%s)" % GameConfig.HEART_SOUND)
 	for i in 50:
 		v.sync(s, 0.05)
 	_check(v.oni_near_level() == 0.0, "ドキドキ: 鬼が離れたら、ドキドキは止まる")

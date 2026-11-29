@@ -130,7 +130,7 @@ func _process(delta: float) -> void:
 	if _heart_players.is_empty():
 		for i in 2:
 			var p := Sfx.player_2d(self)
-			p.stream = Sfx.get_stream("heartbeat")
+			p.stream = Sfx.get_stream(GameConfig.HEART_SOUND)
 			_heart_players.append(p)
 	_heart_wait -= delta
 	if _heart_wait <= 0.0:

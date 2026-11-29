@@ -666,6 +666,7 @@ func _process(delta: float) -> void:
 	if view.visible != show_3d:
 		view.set_shown(show_3d)
 	var ts := Time.get_ticks_usec()
+	view.heart_enabled = mode != Mode.LOBBY and not lobby.visible
 	view.sync(state, delta)
 	_perf_sync_us += Time.get_ticks_usec() - ts
 	var sync_ms := (Time.get_ticks_usec() - ts) / 1000
