@@ -120,6 +120,9 @@ var _kneel_bones := {}
 ## 体育座りで曲げる骨(骨の番号 -> 角度・ラジアン)
 var _bend_bones := {}
 var _look_target := 0.0
+## きょろきょろ(ロビーのうしろの教室など): 頭だけ左右に向ける角度(ラジアン。+ で左)。なめらかに近づく
+var glance := 0.0
+var _glance_now := 0.0
 var _look_head := 0.0
 var _look_body := 0.0
 ## ひねる骨の番号 -> 角度(ラジアン)
@@ -1221,6 +1224,13 @@ func _update_rig(delta: float) -> void:
 	_rig.position = Vector3(0, 0, -_seat_shift)
 	_apply_tuck(delta)
 	_apply_gesture(delta)
+	# きょろきょろ: 首と頭を少しだけ左右に
+	_glance_now = move_toward(_glance_now, glance, delta * 1.6)
+	if absf(_glance_now) > 0.001:
+		for i in _twist_bones:
+			var bn := _skel.get_bone_name(i)
+			if bn == "DEF-neck" or bn == "DEF-head":
+				_skel.set_bone_pose_rotation(i, _skel.get_bone_pose_rotation(i) * Quaternion(Vector3.UP, _glance_now * 0.5))
 	# 振り向き: 頭は速く、上半身はゆっくり
 	_look_head = move_toward(_look_head, _look_target, delta / LOOK_HEAD_TIME)
 	_look_body = move_toward(_look_body, _look_target, delta / LOOK_BODY_TIME)

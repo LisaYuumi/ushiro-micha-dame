@@ -96,6 +96,11 @@ func _ready() -> void:
 	net.command_received.connect(_on_remote_command)
 	net.host_lost.connect(_on_host_lost)
 	lobby.tutorial_pressed.connect(start_tutorial)
+	# 待合室でホストが人数・舞台を変えた: 席の数を変えて、参加者にも舞台を知らせる
+	lobby.room_changed.connect(func() -> void:
+		if mode == Mode.LOBBY and net.is_host:
+			_seats = lobby.players - 1
+			_on_peers_changed(multiplayer.get_peers()))
 	if DisplayServer.get_name() == "headless":
 		# 自動チェックのときは、すぐひとりで始める
 		_on_solo()
@@ -175,6 +180,9 @@ func _on_solo() -> void:
 	_start_round()
 
 
+var _lobby_ui_hidden := false
+
+
 func _on_host() -> void:
 	_seats = lobby.players - 1
 	mode = Mode.LOBBY
@@ -195,7 +203,7 @@ func _on_peers_changed(peer_ids: Array) -> void:
 		# スタート前: 入れるのは席と鬼をあわせた人数まで
 		lobby.show_host(net.room_code, 1 + peer_ids.size())
 		for pid in peer_ids:
-			net.send_lobby(pid, {"started": false, "players": 1 + peer_ids.size()})
+			net.send_lobby(pid, {"started": false, "players": 1 + peer_ids.size(), "stage": Profile.stage})
 	elif mode == Mode.HOST:
 		# 試合中に入ってきた人: 次の試合から参加できる
 		for pid in peer_ids:
@@ -266,7 +274,8 @@ func _on_lobby_info(info: Dictionary) -> void:
 	elif info.get("late", false):
 		lobby.show_waiting(tr("つながりました! いまは試合中です。\n次の試合から参加できます(ホストが新しい試合を始めるまで待ってください)"))
 	else:
-		lobby.show_waiting(tr("つながりました! いま %d人。ホストがスタートするのを待っています") % info.get("players", 0))
+		lobby.show_waiting(tr("つながりました! いま %d人。ホストがスタートするのを待っています") % info.get("players", 0),
+				Items.clean_stage(str(info.get("stage", ""))) if info.has("stage") else "")
 
 
 func _on_host_lost() -> void:
@@ -663,10 +672,17 @@ func _process(delta: float) -> void:
 			_open_titles()
 	if _studio:
 		return
-	# ロビーの間は、後ろの3D(教室)を描かない(水色の幕でほとんど見えないのに重いので)
-	var show_3d := not lobby.visible
+	# ロビーの間は、うしろに教室(みんな座ってゆるく動く。カメラはゆっくり回る)。GPU を使えないブラウザでは描かない(重いので)
+	var in_lobby := lobby.visible
+	var show_3d := not in_lobby or lobby.wants_3d()
 	if view.visible != show_3d:
 		view.set_shown(show_3d)
+	view.set_lobby_view(in_lobby and show_3d)
+	if in_lobby != _lobby_ui_hidden:
+		# (ロビーの間は、ゲームの札やボタンを隠す)
+		_lobby_ui_hidden = in_lobby
+		_set_ui_tree_visible(hud, not in_lobby and not _play_ui_hidden)
+		_set_ui_tree_visible(touch, not in_lobby and not _play_ui_hidden)
 	var ts := Time.get_ticks_usec()
 	view.heart_enabled = mode != Mode.LOBBY and not lobby.visible
 	view.sync(state, delta)

@@ -406,6 +406,7 @@ func sync(state: GameState, delta: float) -> void:
 	_update_obstacles(state)
 	_update_oni_shadow(state)
 	_update_heart(state, delta)
+	_update_lobby_view(state, delta)
 	_update_milk_ring(state, delta)
 	_clock += delta
 
@@ -3617,6 +3618,68 @@ func actor_point(id: int, height: float) -> Vector3:
 ## 頭の上の名札とスタンプ(2D)
 func get_overlay() -> HeadOverlay:
 	return _overlay
+
+
+## ロビー(最初の画面・準備画面)のうしろの教室: カメラが輪の外からゆっくり回って全体を映す。
+## みんな座ったまま、まばたき・ときどききょろきょろ。鬼と名札・吹き出しは出さない(見た目だけ。ルールは動かさない)
+var _lobby_view := false
+var _lobby_t := 0.0
+var _glance_wait := {}
+
+
+func set_lobby_view(on: bool) -> void:
+	if on == _lobby_view:
+		return
+	_lobby_view = on
+	if on:
+		_lobby_t = 0.0
+		_top_cam.fov = 50.0
+		_top_cam.global_transform = _lobby_cam_transform(0.0)
+		_top_cam.make_current()
+	else:
+		for id in _actor_nodes:
+			var m := _actor_nodes[id] as CharacterModel
+			if m:
+				m.glance = 0.0
+				m.visible = true
+		if _overlay:
+			_overlay.visible = visible
+		if not _vote_view and _seat_cam:
+			_seat_cam.make_current()
+
+
+func is_lobby_view() -> bool:
+	return _lobby_view
+
+
+func _lobby_cam_transform(t: float) -> Transform3D:
+	var a := 0.55 + t * GameConfig.LOBBY_CAM_SPEED
+	var r := GameConfig.ONI_WALK_RADIUS + 2.6
+	var pos := Vector3(sin(a) * r, 3.1, cos(a) * r)
+	return Transform3D.IDENTITY.translated(pos).looking_at(Vector3(0, 0.7, 0), Vector3.UP)
+
+
+func _update_lobby_view(state: GameState, delta: float) -> void:
+	if not _lobby_view:
+		return
+	_lobby_t += delta
+	_top_cam.global_transform = _lobby_cam_transform(_lobby_t)
+	if get_viewport().get_camera_3d() != _top_cam:
+		_top_cam.make_current()
+	if _overlay:
+		_overlay.visible = false
+	for a in state.actors:
+		var m := _actor_nodes.get(a.id) as CharacterModel
+		if m == null:
+			continue
+		# (鬼は出さない: 座ってゆるく動いている教室だけ)
+		m.visible = a.id != state.oni_id
+		var w: float = _glance_wait.get(a.id, randf_range(0.5, 3.0)) - delta
+		if w <= 0.0:
+			# ときどき、左右をちらっと見る(たいていは正面にもどる)
+			m.glance = 0.0 if absf(m.glance) > 0.01 and randf() < 0.6 else randf_range(-0.9, 0.9)
+			w = randf_range(1.5, 4.5)
+		_glance_wait[a.id] = w
 
 
 ## 撮影モードから戻ったとき: 席のカメラに戻し、名札をまた出す

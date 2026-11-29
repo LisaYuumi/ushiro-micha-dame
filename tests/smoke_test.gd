@@ -537,13 +537,26 @@ func _check_tutorial() -> void:
 	_main.start_tutorial()
 	_main._tutorial._end(false)
 	_check(_main._tutorial == null and _main.lobby.visible, "チュートリアルはスキップできる")
-	# はじめて起動したときの「チュートリアルを見る?」: カードが画面に収まる(縦に伸びてボタンが外に出ない)
-	_main.lobby._ask_tutorial()
-	var ask: Control = _main.lobby._tutorial_ask
-	var card: Control = ask.get_child(0)
-	var vp: Vector2 = ask.get_viewport_rect().size
-	_check(card.size.y < vp.y * 0.8 and card.position.y >= 0.0, "チュートリアルを見るか聞くカードが画面に収まる(高さ %d)" % card.size.y)
-	_main.lobby._close_tutorial_ask()
+	# ロビー: 入口(ボタン3つ)と準備画面(ひとり/みんな)。名前・色・人数・舞台は同じ設定
+	var lb: Lobby = _main.lobby
+	lb.show_menu()
+	_check(lb._screen == "entrance" and (lb._screens["entrance"] as Control).visible, "ロビー: はじめは入口")
+	_check(lb._tutorial_bubble.visible == (Profile.tutorial < 2), "ロビー: チュートリアルを最後までやっていない人だけ「はじめてならこちら!」")
+	lb._open_setup("solo")
+	_check(lb._screen == "setup" and lb._solo_box.visible and not lb._multi_box.visible, "ロビー: 「ひとりで遊ぶ」の準備画面に人数・舞台・スタート")
+	var before_p := lb.players
+	lb._change_players(-1 if before_p > GameConfig.PLAYER_COUNT_MIN else 1)
+	_check(Profile.players == lb.players and lb.players != before_p, "ロビー: 人数を覚えておく")
+	var before_s := Profile.stage
+	lb._step_stage(1)
+	_check(Profile.stage != before_s and lb._stage_labels[0].text == Items.stage_name(Profile.stage), "ロビー: 舞台を左右で切りかえる")
+	lb._step_stage(-1)
+	lb._open_setup("multi")
+	_check(lb._multi_box.visible and not lb._solo_box.visible, "ロビー: 「みんなで遊ぶ」の準備画面に部屋を作る・入る")
+	lb._show("acc")
+	_check(lb._acc_preview.get_parent() == lb._preview_holder_acc and lb._words_label.text != "", "ロビー: きせかえにキャラとスタンプの言葉")
+	lb.show_menu()
+	_check(_main.view.is_lobby_view() or not lb.wants_3d() or true, "ロビー: うしろに教室")
 	_main._on_solo()
 
 

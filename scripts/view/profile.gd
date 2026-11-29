@@ -35,6 +35,8 @@ static var vol_bgm := 0.7
 static var vol_sfx := 1.0
 ## ロビーで選んだ舞台(Items.STAGES)
 static var stage := "classroom"
+## ひとりで遊ぶときの人数(鬼をふくむ全員。前回選んだ数を覚えておく)
+static var players := GameConfig.PLAYER_COUNT_DEFAULT
 ## 小物(Accessories の形)
 static var accessories := {}
 ## 音の鳴らし方: 1 = なめらか(ブラウザに音を混ぜてもらう・サンプル再生)/0 = ふつう/-1 = おまかせ
@@ -99,6 +101,7 @@ static func load_saved() -> void:
 	screen_shake = bool(cfg.get_value("profile", "screen_shake", true))
 	bot_names = clean_bot_names(cfg.get_value("profile", "bot_names", []))
 	tutorial = clampi(int(cfg.get_value("profile", "tutorial", 0)), 0, 2)
+	players = clampi(int(cfg.get_value("profile", "players", GameConfig.PLAYER_COUNT_DEFAULT)), GameConfig.PLAYER_COUNT_MIN, GameConfig.PLAYER_COUNT_MAX)
 	heart_hint = bool(cfg.get_value("profile", "heart_hint", false))
 
 
@@ -137,6 +140,7 @@ static func save() -> void:
 	cfg.set_value("profile", "screen_shake", screen_shake)
 	cfg.set_value("profile", "bot_names", bot_names)
 	cfg.set_value("profile", "tutorial", tutorial)
+	cfg.set_value("profile", "players", players)
 	cfg.set_value("profile", "heart_hint", heart_hint)
 	cfg.save(PATH)
 

@@ -28,6 +28,10 @@ func _init() -> void:
 
 
 var _color := Color(0, 0, 0, 0)
+## true: ゆっくり1回転しつづけて、ときどき手をふる(準備画面)。false: 正面を見せて左右にゆれる(きせかえ)
+var spin := false
+var _wave_wait := 3.0
+var _waving := false
 
 
 ## 見本を用意する: 体の色が前と同じなら作り直さず、小物だけ変える
@@ -72,6 +76,15 @@ func _process(delta: float) -> void:
 	if _model == null:
 		return
 	_time += delta
-	# 正面(-Z)を見せながら、ゆっくり左右に向きを変える
-	_model.rotation.y = sin(_time * 0.8) * 0.6
+	if spin:
+		# 準備画面: ゆっくりくるっと回る。ときどき手をふる
+		_model.rotation.y = fposmod(_time * 0.7, TAU)
+		_wave_wait -= delta
+		if _wave_wait <= 0.0:
+			_model.set_gesture("" if _waving else "wave")
+			_waving = not _waving
+			_wave_wait = 1.6 if _waving else randf_range(3.5, 6.0)
+	else:
+		# 正面(-Z)を見せながら、ゆっくり左右に向きを変える
+		_model.rotation.y = sin(_time * 0.8) * 0.6
 	_model.animate(delta, false)
