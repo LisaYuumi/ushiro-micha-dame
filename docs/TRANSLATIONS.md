@@ -17,7 +17,7 @@
 
 訳さないもの: 人の名前の例(あおい)、書道の字の飾り(友・夢・花)、絵文字。
 
-## 一覧(591)
+## 一覧(594)
 
 | キー(日本語の元の文) | 英語 |
 |---|---|
@@ -361,10 +361,13 @@
 | いたずらっ子! | Prankster! |
 | ドクン…うしろを鬼が通っている! | Thump... the oni is right behind you! |
 | ドック | Ba- |
+| %sを助けた +%d | Helped %s +%d |
+| %sをだました +%d | Fooled %s +%d |
+| あなた: %s | You: %s |
 | ドックン! | -BUMP! |
 | ふぅ… | Phew... |
 | %sから | From %s |
-| 鬼がうしろを通るよ…<br>「ドクン、ドクン」と心臓が鳴ったら、鬼がすぐうしろ! | The oni is passing behind you...<br>When your heart goes thump-thump, the oni is right behind! |
+| 鬼がうしろを通るよ…<br>鬼がうしろを通るときは、耳をすませてみよう | The oni is passing behind you...<br>When the oni passes behind you, listen closely! |
 | 言葉が勝手に書き換えられるかも… | Your words might get swapped... |
 | 蜃気楼! | Mirage! |
 | 見えているものが、本物とはかぎらない… | What you see may not be real... |

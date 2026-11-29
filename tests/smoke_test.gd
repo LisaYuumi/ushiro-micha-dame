@@ -386,10 +386,28 @@ func _check_heart() -> void:
 		ad._heart_wait = 0.0
 		ad.set_heart(0.8)
 		ad._process(0.05)
-		_check(beats[0] >= 1, "ドキドキ: 心臓の音の1拍ごとに、ハートへ合図を送る")
-		ad.set_heart(0.0)
-		ad._process(0.05)
-		_check(stops[0] == 1 and not ad._heart_on, "ドキドキ: 鬼が離れたら止まる(「ふぅ…」)")
+		if GameConfig.HEART_ENABLED:
+			_check(beats[0] >= 1, "ドキドキ: 心臓の音の1拍ごとに、ハートへ合図を送る")
+			ad.set_heart(0.0)
+			ad._process(0.05)
+			_check(stops[0] == 1 and not ad._heart_on, "ドキドキ: 鬼が離れたら止まる(「ふぅ…」)")
+		else:
+			# 静けさで緊張させる: 心臓の音は鳴らさず、BGM を下げる → 離れたら1秒かけて戻す
+			_check(beats[0] == 0 and not ad._heart_on, "鬼がうしろ: 心臓の音は鳴らさない(GameConfig.HEART_ENABLED = false)")
+			for i in 10:
+				ad.set_heart(0.8, 0.8)
+				ad._process(0.05)
+			_check(ad._duck <= GameConfig.ONI_BEHIND_BGM_DUCK_DB + 0.5, "鬼がうしろ: BGM を下げる(%.1f dB)" % ad._duck)
+			ad.set_heart(0.0, 0.0)
+			ad._process(0.5)
+			var mid := ad._duck
+			ad._process(0.6)
+			_check(mid < -1.0 and ad._duck > -0.5, "鬼がうしろ: 離れたら1秒くらいかけて BGM を戻す(%.1f → %.1f dB)" % [mid, ad._duck])
+			ad.duck_for_drop()
+			ad._process(0.1)
+			_check(ad._duck < -3.0, "落とした音: 鳴ったら少しの間 BGM を下げる(%.1f dB)" % ad._duck)
+			ad._drop_duck_left = 0.0
+			ad._duck = 0.0
 	# 自分に届いた言葉: まず紙飛行機が飛んできて、ポンと開いてカード(ふちは送った人の色・「〇〇から」)。新しいものがいちばん大きい
 	hud.show_my_stamps([
 		{"kind": "dropped", "text": "落ちてる", "sender": "A", "sender_id": 1, "sender_color": Color.RED, "from": Vector2(100, 100)},
@@ -409,6 +427,7 @@ func _check_heart() -> void:
 			"届いた言葉: いちばん新しいものが下で大きく、古いものは上で小さい")
 	hud.show_my_stamps([])
 	_check(hud._cards.is_empty(), "届いた言葉: 消えたらカードも消える")
+	_check(GameConfig.HEAD_STAMP_CHIPS == 1 and GameConfig.MY_STAMP_CARDS == 3, "言葉: 頭の上は1人1つ、自分に届いた言葉のカードは3枚まで")
 	# いたずらっ子のネタばらしの場面の間は、次のラウンドに進まない
 	var gs := GameState.new()
 	gs.phase = GameState.Phase.RESULT

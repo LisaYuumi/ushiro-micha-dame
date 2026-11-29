@@ -1101,6 +1101,9 @@ func on_event(e: Dictionary) -> void:
 			_drop_player.unit_size = lerpf(GameConfig.DROP_SOUND_RANGE, GameConfig.DROP_SOUND_RANGE_HEAVY, w)
 			_drop_player.pitch_scale = randf_range(0.94, 1.06)
 			_drop_player.play()
+			# (落とした音がBGMに消されないように、BGM を少しの間下げる。本物もフェイクも同じ)
+			if AudioDirector.instance:
+				AudioDirector.instance.duck_for_drop()
 
 
 
@@ -1935,7 +1938,7 @@ func _update_heart(state: GameState, delta: float) -> void:
 		_heart_level = 0.0
 	# 心臓の音そのもの(速さ・大きさ・BGM を下げる)は AudioDirector が鳴らす
 	if AudioDirector.instance:
-		AudioDirector.instance.set_heart(_heart_level)
+		AudioDirector.instance.set_heart(_heart_level, target)
 
 
 ## 鬼がうしろにいるドキドキの強さ(0〜1。画面のふちを暗くするのに使う)

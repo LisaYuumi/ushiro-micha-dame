@@ -376,6 +376,8 @@ func _refresh_round_inner() -> void:
 	var prev_scores := _round_start_scores.duplicate()
 	_round_start_scores = state.scores.duplicate()
 	_show_round_standings(prev_scores)
+	_round_notes = []
+	_my_cards.clear()
 	touch.set_oni_mode(_i_am_oni())
 	_last_sound = ""
 	# 前のラウンドで開いていた「◯◯に送る」は閉じる
@@ -467,7 +469,7 @@ func _physics_process(delta: float) -> void:
 	# いたずらっ子のラウンドの間は、画面のすみにいたずらっ子
 	hud.set_prankster(state.prank_on and (state.phase == GameState.Phase.WALKING or state.phase == GameState.Phase.DROPPED))
 	# ドキドキ: 鬼がうしろに近いとき、振り向くボタンからハートが飛び出す(心臓の音と同じ強さ)
-	touch.heart.set_level(view.oni_near_level())
+	touch.heart.set_level(view.oni_near_level() if GameConfig.HEART_ENABLED else 0.0)
 	touch.heart.set_avoid([hud.send_panel_rect(), hud.my_cards_rect()])
 	touch.set_milk_state(state.milk_left, _milk_aiming)
 	var judged := state.phase == GameState.Phase.WALKING or state.phase == GameState.Phase.DROPPED
@@ -715,15 +717,25 @@ func _actor_screen_pos(id: int) -> Vector2:
 	return Vector2(clampf(sp.x, 0.0, vp.x), clampf(sp.y, -40.0, vp.y + 40.0))
 
 
+## 自分に届いた言葉(届いた順。{"id", "sender", "kind"})。「stamp」のお知らせで足す
+var _my_cards: Array = []
+var _my_card_serial := 0
+
+
 func _update_my_stamps() -> void:
 	var list := []
 	var me := state.get_local_player()
 	if me and _flashed(me) and state.phase != GameState.Phase.RESULT:
 		# フラッシュでまぶしい間は、自分に届いた言葉も見えない(消えるのではなく、見えないだけ)
-		hud.show_my_stamps(list)
+		hud.set_my_cards_hidden(true)
 		return
-	for st in state.active_stamps.get(state.local_player_id, []):
+	hud.set_my_cards_hidden(false)
+	# (自分に届いた言葉は、時間では消さない。届いた順に MY_STAMP_CARDS 枚まで。ラウンドが終わったら全部消す)
+	if state.phase == GameState.Phase.RESULT:
+		_my_cards.clear()
+	for st in _my_cards:
 		list.append({
+			"card_id": int(st["id"]),
 			"kind": st["kind"],
 			"text": HeadOverlay.stamp_text(state, st["sender"], st["kind"]),
 			"sender": HeadOverlay.sender_name(state, st["sender"]),
@@ -1073,7 +1085,7 @@ func _ev_name(id: int) -> String:
 
 ## はじめて心臓の音を聞いたときだけ、意味を小さく説明する(端末に覚えておく。2回目からは出さない)
 func _on_heart_started() -> void:
-	if Profile.heart_hint or _tutorial != null:
+	if Profile.heart_hint or _tutorial != null or not GameConfig.HEART_ENABLED:
 		return
 	Profile.heart_hint = true
 	Profile.save()
@@ -1097,6 +1109,8 @@ func _ranks_of(scores: Dictionary) -> Dictionary:
 
 ## ラウンドの合間: 順位と点数の一覧を少しだけ(前のラウンドから上がった人↑・下がった人↓)。最初のラウンドとチュートリアルでは出さない
 var _standings_this_round := false
+## このラウンドで自分が点をもらった理由(「catを助けた +1」など。ラウンドの合間の順位に小さく出す)
+var _round_notes: Array = []
 
 
 func _show_round_standings(prev_scores: Dictionary) -> void:
@@ -1121,8 +1135,10 @@ func _show_round_standings(prev_scores: Dictionary) -> void:
 		var move := signi(int(before.get(id, now[id])) - int(now[id]))
 		rows.append({"rank": now[id], "name": tr("あなた") if id == state.local_player_id else Locale.actor_name(a.display_name),
 				"score": int(state.scores.get(id, 0)), "move": move, "me": id == state.local_player_id, "color": a.color})
-	hud.show_standings(tr("ここまでの順位"), rows, tr("次は ラウンド %d: %s") % [state.round_index + 1, state.item_name()],
-			GameConfig.ROUND_STANDINGS_TIME)
+	var sub := tr("次は ラウンド %d: %s") % [state.round_index + 1, state.item_name()]
+	if not _round_notes.is_empty():
+		sub = tr("あなた: %s") % tr("、").join(_round_notes) + "\n" + sub
+	hud.show_standings(tr("ここまでの順位"), rows, sub, GameConfig.ROUND_STANDINGS_TIME)
 
 
 ## プレイ中の点数の手がかり: 1位の人の名札に👑・右上に自分の順位・言葉を送る相手を選んでいる間だけ名札に点数。
@@ -1456,18 +1472,25 @@ func _show_event(e: Dictionary) -> void:
 			_update_help()
 		"stamp":
 			if e["target"] == me:
+				_my_card_serial += 1
+				_my_cards.append({"id": _my_card_serial, "sender": int(e["sender"]), "kind": str(e["kind"])})
+				while _my_cards.size() > GameConfig.MY_STAMP_CARDS:
+					_my_cards.pop_front()
 				hud.flash_stamp(WorldView.STAMP_COLORS[e["kind"]])
 				view.play_stamp_sound(e["kind"])
 				# 対応しているスマホ(主に Android)では短く震える
 				Input.vibrate_handheld(150)
 		"helped":
 			if e["sender"] == me:
-				hud.show_message(tr("教えた! +%d点\n(%s を助けた)") % [e["points"], _name(e["target"])], Color(0.1, 0.6, 0.4), 1.5)
+				# (画面の真ん中には出さず、上の点数の横に小さく「+1」。だれを助けたかは、ラウンドの合間の順位のときに)
 				_update_help()
+				hud.score_pop("+%d" % int(e["points"]), Color(0.1, 0.6, 0.4))
+				_round_notes.append(tr("%sを助けた +%d") % [_name(e["target"]), int(e["points"])])
 		"deceived":
 			if e["sender"] == me:
-				hud.show_message(tr("だました! +%d点\n(%s が引っかかった)") % [e["points"], _name(e["target"])], Color(0.6, 0.3, 0.8), 1.5)
 				_update_help()
+				hud.score_pop("+%d" % int(e["points"]), Color(0.6, 0.3, 0.8))
+				_round_notes.append(tr("%sをだました +%d") % [_name(e["target"]), int(e["points"])])
 		"stamp_blocked":
 			if e["sender"] == me:
 				var why := {

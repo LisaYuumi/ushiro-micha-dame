@@ -548,7 +548,9 @@ func update(state: GameState, cam: Camera3D) -> void:
 func _play_bubbles(state: GameState, id: int) -> Array:
 	var t: Dictionary = _tags[id]
 	var bubbles: Array = t["bubbles"]
-	var list: Array = state.active_stamps.get(id, [])
+	var all: Array = state.active_stamps.get(id, [])
+	# (1人につき、いちばん新しいものだけ。新しいのが来たら古いのは消える)
+	var list: Array = all.slice(maxi(all.size() - GameConfig.HEAD_STAMP_CHIPS, 0))
 	var out := []
 	for i in bubbles.size():
 		var b: PanelContainer = bubbles[i]

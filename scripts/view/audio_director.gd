@@ -90,9 +90,21 @@ var _heart_peak := 0.0
 
 
 ## 鬼がうしろに近い強さ(0〜1。0 で止まる)
-func set_heart(level: float) -> void:
+func set_heart(level: float, behind: float = -1.0) -> void:
 	_heart_level = clampf(level, 0.0, 1.0)
+	_behind = clampf(level if behind < 0.0 else behind, 0.0, 1.0)
 	_heart_at = Time.get_ticks_msec()
+
+
+## 鬼がうしろにいる(そのままの近さ。なめらかにしていない)
+var _behind := 0.0
+## 落とした音のあと、BGM を下げている残りの秒数
+var _drop_duck_left := 0.0
+
+
+## 落とし物を落とした音が鳴った: 少しの間 BGM を下げて、落とした音を聞こえるようにする
+func duck_for_drop() -> void:
+	_drop_duck_left = GameConfig.DROP_DUCK_TIME
 
 
 ## 「心臓の音を試しに鳴らす」: 遠い(小さく・ゆっくり)→ 近い(大きく・速く)を数秒で
@@ -102,9 +114,24 @@ func test_heart(seconds: float = 5.0) -> void:
 
 func _process(delta: float) -> void:
 	var level := _heart_level
+	var behind := _behind
 	# (しばらく届かなければ止める: ロビーにもどったときなど)
 	if Time.get_ticks_msec() - _heart_at > 400:
 		level = 0.0
+		behind = 0.0
+	if not GameConfig.HEART_ENABLED:
+		# 心臓の音は鳴らさない。鬼がうしろにいる間は BGM を下げて(足音・落とした音を聞かせる)、離れたら1秒かけて戻す
+		_heart_test = 0.0
+		var want := GameConfig.ONI_BEHIND_BGM_DUCK_DB * smoothstep(0.0, 0.15, behind)
+		if _drop_duck_left > 0.0:
+			_drop_duck_left -= delta
+			want = minf(want, GameConfig.DROP_BGM_DUCK_DB)
+		var down := want < _duck
+		var rate := 40.0 if down else absf(minf(GameConfig.ONI_BEHIND_BGM_DUCK_DB, GameConfig.DROP_BGM_DUCK_DB)) / GameConfig.ONI_BEHIND_DUCK_RELEASE
+		_duck = move_toward(_duck, want, delta * rate)
+		Sfx.set_bgm_duck(_duck)
+		_heart_on = false
+		return
 	if _heart_test > 0.0:
 		_heart_test -= delta
 		level = clampf(1.0 - _heart_test / 5.0, 0.15, 1.0) if _heart_test > 0.0 else 0.0

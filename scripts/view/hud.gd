@@ -741,6 +741,33 @@ func _build_info_pills() -> void:
 	row.add_child(_extra_pill)
 
 
+## 点数が入った知らせ(「教えた」「だました」など): 上の「あなた 〇点」の横に、小さく「+1」がポンと出る(0.8秒)。
+## 点数の札も少しはずむ(点数そのものは main がすぐ新しい点にする)
+func score_pop(text: String, color: Color) -> void:
+	if _score_pill == null or not _score_pill.is_visible_in_tree():
+		return
+	var r := _score_pill.get_global_rect()
+	var l := UiStyle.label(text, 26, color)
+	l.add_theme_color_override("font_outline_color", Color.WHITE)
+	l.add_theme_constant_override("outline_size", 8)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(l)
+	l.reset_size()
+	l.position = Vector2(r.end.x + 6.0, r.position.y + (r.size.y - l.size.y) * 0.5)
+	l.pivot_offset = l.size * 0.5
+	l.scale = Vector2(0.4, 0.4)
+	var tw := l.create_tween()
+	tw.tween_property(l, "scale", Vector2(1.15, 1.15), 0.1)
+	tw.tween_property(l, "scale", Vector2.ONE, 0.08)
+	tw.parallel().tween_property(l, "position:y", l.position.y - 8.0, 0.6)
+	tw.tween_property(l, "modulate:a", 0.0, 0.2)
+	tw.tween_callback(l.queue_free)
+	_score_pill.pivot_offset = _score_pill.size * 0.5
+	var tp := _score_pill.create_tween()
+	tp.tween_property(_score_pill, "scale", Vector2(1.12, 1.12), 0.08)
+	tp.tween_property(_score_pill, "scale", Vector2.ONE, 0.14)
+
+
 ## 画面中央に大きく表示する。seconds 秒で消える(0 なら消さない)。
 func show_message(text: String, outline: Color, seconds: float) -> void:
 	_message.text = text
@@ -771,7 +798,7 @@ var _card_layer: CanvasLayer # (ほかの人の名札・吹き出し(層 1)よ�
 func show_my_stamps(list: Array) -> void:
 	var keys := []
 	for st in list:
-		keys.append("%s|%s" % [st.get("sender_id", st["sender"]), st["kind"]])
+		keys.append(str(st["card_id"]) if st.has("card_id") else "%s|%s" % [st.get("sender_id", st["sender"]), st["kind"]])
 	# 消えたもの: ふっと消す
 	for k in _cards.keys():
 		if not (k in keys):
@@ -812,6 +839,12 @@ func my_cards_rect() -> Rect2:
 			var r := card.get_global_transform() * Rect2(Vector2.ZERO, card.size)
 			out = r if not out.has_area() else out.merge(r)
 	return out.grow(6.0) if out.has_area() else out
+
+
+## 自分に届いた言葉のカードを、一時的に見えなくする(消さない。夜の教室のフラッシュでまぶしい間など)
+func set_my_cards_hidden(hidden: bool) -> void:
+	_cards_parent()
+	_card_layer.visible = not hidden
 
 
 func _cards_parent() -> Node:
@@ -906,8 +939,9 @@ func _layout_cards(blend: float, delta: float) -> void:
 			continue
 		var card: Control = c["card"]
 		var age := n - 1 - idx # 0 = いちばん新しい
-		var sc := 1.0 if age == 0 else (0.8 if age == 1 else 0.68)
-		var a := 1.0 if age == 0 else (0.75 if age == 1 else 0.5)
+		# (古いものは少しだけ小さく・少しだけ薄く。文字はちゃんと読める。重ならないように縦に並べる)
+		var sc := 1.0 if age == 0 else (0.9 if age == 1 else 0.84)
+		var a := 1.0 if age == 0 else (0.95 if age == 1 else 0.9)
 		var h := card.size.y * sc
 		var want := Vector2(UiStyle.SAFE, y - h)
 		card.pivot_offset = Vector2(0, card.size.y * 0.5)

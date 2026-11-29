@@ -139,6 +139,10 @@ const ONI_CAM_LOOK_HEIGHT := 1.5
 # --- スタンプ ---
 ## 1人に同時に表示されるスタンプの数(早い者勝ち。空きができたら次が届く)
 const STAMP_SLOTS := 3
+## 自分に届いた言葉のカードを同時に出しておく数(多くなったら、いちばん古いものから消す。時間では消さない。ラウンドが終わったら全部消す)
+const MY_STAMP_CARDS := 3
+## ほかの人どうしの言葉: 頭の上に出す数(新しいものから。1 = いちばん新しい1つだけ)
+const HEAD_STAMP_CHIPS := 1
 ## 自分に届いた言葉: 送った人の席から紙飛行機が飛んでくる時間(秒)・紙飛行機の大きさ
 const STAMP_PLANE_TIME := 0.4
 const STAMP_PLANE_SIZE := 46.0
@@ -281,6 +285,15 @@ const ONI_SHADOW_RANGE := 3.0
 const ONI_SHADOW_ALPHA := 0.8
 ## 鬼が自分のうしろ(影がのびる距離 ONI_SHADOW_RANGE の中)にいる間の「ドキドキ」(心臓の音「ドク・ドクン」):
 ## 3mあたり = 1分に70回・小さめ → すぐうしろ = 1分に140回・いちばん大きく。鳴っている間は BGM を下げる(半分くらい)
+## ドキドキの演出(心臓の音・振り向くボタンから飛び出すハート・はじめての説明・⚙の「試しに鳴らす」)を使うか。
+## いまは使わない(静けさで緊張させる。鬼がうしろにいる間は BGM を下げて、足音と落とした音を聞かせる)
+const HEART_ENABLED := false
+## 鬼が自分のうしろにいる間(条件はドキドキと同じ)に BGM を下げる量(dB)と、離れたあと元にもどる秒数
+const ONI_BEHIND_BGM_DUCK_DB := -10.0
+const ONI_BEHIND_DUCK_RELEASE := 1.0
+## 落とし物を落とした音(本物もフェイクも)が鳴ったとき、ほかの音(BGM)を少しの間下げる量(dB)と秒数(落とした音の大きさはそのまま)
+const DROP_BGM_DUCK_DB := -12.0
+const DROP_DUCK_TIME := 1.2
 ## 心臓の音のファイル(assets/sounds/ の名前)。候補: "heartbeat"(ボヨンと弾む)/ "heartbeat_a"(やわらかいドクン)/
 ## "heartbeat_b"(ゴムのボヨン)/ "heartbeat_c"(太鼓のドッ・ドン)/ "heartbeat_d"(マスク風のビヨヨ〜ン)/ "heartbeat_e"(ゴムまりのポン・ポーン)
 const HEART_SOUND := "heartbeat"
