@@ -310,6 +310,13 @@ func _check_heart() -> void:
 	var oni := s.get_actor(s.oni_id)
 	var back := Vector3(sin(me.yaw), 0.0, cos(me.yaw))
 	s.phase = GameState.Phase.WALKING
+	# 始まった瞬間に鬼がすぐうしろにいても鳴らさない(一度離れてから近づいたときだけ)
+	oni.position = me.position + back * 0.6
+	for i in 10:
+		v.sync(s, 0.05)
+	_check(v.oni_near_level() == 0.0, "ドキドキ: ラウンドの始まりに鬼がすぐうしろにいても鳴らさない")
+	oni.position = me.position - back * 2.0
+	v.sync(s, 0.05)
 	oni.position = me.position + back * 2.4
 	for i in 30:
 		v.sync(s, 0.05)

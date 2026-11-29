@@ -176,6 +176,9 @@ func _model_key(a: GameState.Actor, is_self: bool) -> String:
 
 
 func build(state: GameState) -> void:
+	# (ラウンドの始まりは鬼がだれかのすぐうしろから歩き出すので、一度うしろから離れるまでドキドキは出さない)
+	_heart_armed = false
+	_heart_level = 0.0
 	# 前のラウンドのキャラは取っておく(鬼の体についていた足音のプレイヤーは外す)
 	if is_instance_valid(_step_player):
 		_step_player.get_parent().remove_child(_step_player)
@@ -1915,12 +1918,16 @@ func _update_oni_shadow(state: GameState) -> void:
 ## 近いほど速く・大きく。離れたら少しずつ消える。鬼が歩いて回っている間だけ(追いかけっこ・結果では鳴らさない)
 ## ドキドキを出してよいか(main が決める。ロビーの間は、うしろで教室が動いていても鳴らさない)
 var heart_enabled := true
+var _heart_armed := false
 
 
 func _update_heart(state: GameState, delta: float) -> void:
 	# (座っている本人の画面だけ。鬼のとき・追いかけっこ中・お手つきで真ん中にいるときは 0。_oni_near は座っている人だけ)
 	var walking := state.phase == GameState.Phase.WALKING or state.phase == GameState.Phase.DROPPED
-	var target := _oni_near if walking and heart_enabled else 0.0
+	# 始まった瞬間に鬼がすぐうしろにいても鳴らさない: 鬼が一度うしろの範囲から出てから(近づいてきたときだけ)鳴らす
+	if walking and _oni_near <= 0.0:
+		_heart_armed = true
+	var target := _oni_near if walking and heart_enabled and _heart_armed else 0.0
 	var rate := GameConfig.HEART_RISE if target > _heart_level else GameConfig.HEART_FALL
 	_heart_level = move_toward(_heart_level, target, rate * delta)
 	if not heart_enabled:
