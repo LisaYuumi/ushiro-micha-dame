@@ -66,6 +66,7 @@ func _ready() -> void:
 	audio.heart_beat.connect(func(k: float) -> void: touch.heart.pulse(k))
 	audio.heart_started.connect(_on_heart_started)
 	audio.heart_stopped.connect(func() -> void: touch.heart.relief())
+	hud.card_opened.connect(_on_card_opened)
 	audio.play_bgm("bgm_lobby")
 	state = GameState.new()
 	cmds = state
@@ -332,6 +333,9 @@ func _on_remote_command(peer_id: int, cmd: String, args: Array) -> void:
 			state.send_stamp(id, int(args[0]), str(args[1]))
 		"cast_vote":
 			state.cast_vote(id, int(args[0]))
+		"prank_reveal_done":
+			_prank_done[id] = true
+			_check_prank_done()
 
 
 # --- 試合 ---
@@ -499,6 +503,11 @@ func _physics_process(delta: float) -> void:
 	_update_evidence(voting, revealing)
 	_update_recap(voting)
 	_update_prank_reveal()
+	# (いたずらっ子のネタばらし: 全員分の時間がたったら、見終わっていない人がいても次へ)
+	if state.prank_reveal_on and mode != Mode.GUEST:
+		_prank_wait -= get_physics_process_delta_time()
+		if _prank_wait <= 0.0:
+			_end_prank_reveal()
 	# 発表が終わったら、ルーム主が「次へ」を押すまで、手下が出た画面のまま待つ
 	var waiting_next := state.can_go_next()
 	if voting and _recap_running():
@@ -520,6 +529,9 @@ func _physics_process(delta: float) -> void:
 		# (夜の教室のフラッシュは、まぶしい間は言葉の吹き出しも見えない)
 		# (お手つきで自分の顔を大きく映している間は、名札が顔にかぶらないように隠す)
 		ov.visible = (not showing_result or voting or revealing) and not _play_ui_hidden and not view.self_close_up and not view.in_ceremony()
+		# (いたずらっ子のネタばらしの間は、名札・吹き出しを出さない。場面の絵だけ)
+		if _prank_reveal and is_instance_valid(_prank_reveal) and _prank_reveal.is_running():
+			ov.visible = false
 		ov.set_tags_hidden(state.is_milked(me) and not showing_result)
 		ov.set_bubbles_hidden(_flashed(me) and not showing_result)
 		if showing_result:
@@ -716,6 +728,19 @@ func _flashed(me: GameState.Actor) -> bool:
 
 
 ## 人の色(キャラクターの色)
+## 自分に届いた言葉の紙飛行機が開いた(1通ずつ): 画面のふちが光る・送った人の名札が光る・音・ふるえる
+func _on_card_opened(sender_id: int, kind: String) -> void:
+	if WorldView.STAMP_COLORS.has(kind):
+		hud.flash_stamp(WorldView.STAMP_COLORS[kind])
+	var ovs := view.get_overlay()
+	if ovs and sender_id >= 0:
+		ovs.flash_tag(sender_id)
+	if kind != "":
+		view.play_stamp_sound(kind)
+	# 対応しているスマホ(主に Android)では短く震える
+	Input.vibrate_handheld(150)
+
+
 func _actor_color(id: int) -> Color:
 	var a := state.get_actor(id)
 	return a.color if a else Color.WHITE
@@ -777,6 +802,9 @@ func _on_skip_vote() -> void:
 		if not state.prank_log.is_empty() and _prank_reveal_round != state.round_serial and _tutorial == null:
 			_prank_reveal_round = state.round_serial
 			state.prank_reveal_on = true
+			# (オンライン: 全員が見終わるか、全員分の時間がたったら次へ)
+			_prank_done = {}
+			_prank_wait = PrankReveal.total_time_for(state) + 3.0
 			return
 		_on_restart_pressed()
 
@@ -1030,8 +1058,39 @@ func _update_prank_reveal() -> void:
 
 ## ネタばらしが終わった(タップ・スキップでも): ルールを動かす人は次のラウンドへ(参加者はそれを待つ)
 func _on_prank_reveal_done() -> void:
-	if mode == Mode.GUEST or not state.prank_reveal_on:
+	if mode == Mode.GUEST:
+		# ホストに「見終わった」と知らせて、みんなを待つ
+		net.send_command("prank_reveal_done", [])
+		if _prank_reveal and is_instance_valid(_prank_reveal):
+			_prank_reveal.show_waiting()
 		return
+	if not state.prank_reveal_on:
+		return
+	_prank_done[state.local_player_id] = true
+	if not _check_prank_done() and _prank_reveal and is_instance_valid(_prank_reveal):
+		_prank_reveal.show_waiting()
+
+
+## いたずらっ子のネタばらし: 見終わった人(id -> true)と、待つ残りの秒数(ルールを動かす人だけ)
+var _prank_done := {}
+var _prank_wait := 0.0
+
+
+## 全員が見終わったら(ひとりなら自分が見終わったら)、次のラウンドへ。進んだら true
+func _check_prank_done() -> bool:
+	if not state.prank_reveal_on or mode == Mode.GUEST:
+		return false
+	var need := [state.local_player_id]
+	if mode == Mode.HOST:
+		need.append_array(_peer_actor.values())
+	for id in need:
+		if not _prank_done.has(id):
+			return false
+	_end_prank_reveal()
+	return true
+
+
+func _end_prank_reveal() -> void:
 	state.prank_reveal_on = false
 	if state.phase == GameState.Phase.RESULT and not state.match_over:
 		_on_restart_pressed()
@@ -1481,27 +1540,27 @@ func _show_event(e: Dictionary) -> void:
 			_reveal = VoteReveal.new()
 			add_child(_reveal)
 			_reveal.setup(state, e, view, view.get_overlay())
+			# 自分に点が入ったら、点数が出るころに理由のふきだし(手下を当てた・手下でだましきった)
+			var at := GameConfig.REVEAL_ARROWS_TIME + GameConfig.REVEAL_DRUM_TIME + GameConfig.REVEAL_SHOW_TIME
+			if me in (e.get("correct", []) as Array):
+				get_tree().create_timer(at).timeout.connect(func() -> void:
+					hud.score_pop("+%d" % GameConfig.SCORE_VOTE_CORRECT, Color(0.1, 0.6, 0.4), tr("手下を当てた!")))
+			if me in (e.get("fooled", []) as Array):
+				get_tree().create_timer(at).timeout.connect(func() -> void:
+					hud.score_pop("+%d" % GameConfig.SCORE_MINION_FOOLED, Color(0.6, 0.3, 0.8), tr("だましきった!")))
 			_update_help()
 		"stamp":
-			if e["target"] == me:
-				hud.flash_stamp(WorldView.STAMP_COLORS[e["kind"]])
-				# 送ってくれた人の名札を一瞬光らせる
-				var ovs := view.get_overlay()
-				if ovs:
-					ovs.flash_tag(int(e["sender"]))
-				view.play_stamp_sound(e["kind"])
-				# 対応しているスマホ(主に Android)では短く震える
-				Input.vibrate_handheld(150)
+			pass # (自分に届いた言葉の光・音・ふるえは、紙飛行機が開いたとき: _on_card_opened)
 		"helped":
 			if e["sender"] == me:
 				# (画面の真ん中には出さず、上の点数の横に小さく「+1」。だれを助けたかは、ラウンドの合間の順位のときに)
 				_update_help()
-				hud.score_pop("+%d" % int(e["points"]), Color(0.1, 0.6, 0.4))
+				hud.score_pop("+%d" % int(e["points"]), Color(0.1, 0.6, 0.4), tr("%sを助けた!") % _name(e["target"]))
 				_round_notes.append(tr("%sを助けた +%d") % [_name(e["target"]), int(e["points"])])
 		"deceived":
 			if e["sender"] == me:
 				_update_help()
-				hud.score_pop("+%d" % int(e["points"]), Color(0.6, 0.3, 0.8))
+				hud.score_pop("+%d" % int(e["points"]), Color(0.6, 0.3, 0.8), tr("だました!"))
 				_round_notes.append(tr("%sをだました +%d") % [_name(e["target"]), int(e["points"])])
 		"stamp_blocked":
 			if e["sender"] == me:

@@ -743,7 +743,10 @@ func _build_info_pills() -> void:
 
 ## 点数が入った知らせ(「教えた」「だました」など): 上の「あなた 〇点」の横に、小さく「+1」がポンと出る(0.8秒)。
 ## 点数の札も少しはずむ(点数そのものは main がすぐ新しい点にする)
-func score_pop(text: String, color: Color) -> void:
+func score_pop(text: String, color: Color, reason: String = "") -> void:
+	# すぐ下に、小さめのふきだしで理由(「+1 dogを助けた!」)。いくつも来たら縦に並べる
+	if reason != "":
+		_add_reason("%s %s" % [text, reason], color)
 	if _score_pill == null or not _score_pill.is_visible_in_tree():
 		return
 	var r := _score_pill.get_global_rect()
@@ -766,6 +769,48 @@ func score_pop(text: String, color: Color) -> void:
 	var tp := _score_pill.create_tween()
 	tp.tween_property(_score_pill, "scale", Vector2(1.12, 1.12), 0.08)
 	tp.tween_property(_score_pill, "scale", Vector2.ONE, 0.14)
+
+
+## 点が入った理由のふきだし(「あなた 〇点」のすぐ下に、縦に並べる。SCORE_REASON_TIME 秒で消える)
+var _reasons: Array[Control] = []
+
+
+func _add_reason(text: String, color: Color) -> void:
+	var p := UiStyle.pill(text, 22)
+	UiStyle.set_bg(p.get_theme_stylebox("panel") as StyleBoxFlat, color)
+	(p.get_child(0) as Label).add_theme_color_override("font_color", Color.WHITE)
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(p)
+	p.reset_size()
+	_reasons.append(p)
+	_layout_reasons(true)
+	p.modulate.a = 0.0
+	p.scale = Vector2(0.7, 0.7)
+	var tw := p.create_tween()
+	tw.tween_property(p, "modulate:a", 1.0, 0.12)
+	tw.parallel().tween_property(p, "scale", Vector2.ONE, 0.15)
+	tw.tween_interval(GameConfig.SCORE_REASON_TIME)
+	tw.tween_property(p, "modulate:a", 0.0, 0.3)
+	tw.tween_callback(func() -> void:
+		_reasons.erase(p)
+		p.queue_free()
+		_layout_reasons(false))
+
+
+func _layout_reasons(snap_last: bool) -> void:
+	var vp := get_viewport().get_visible_rect().size
+	var anchor := Rect2(Vector2(vp.x - UiStyle.SAFE - 320.0, 96.0), Vector2.ZERO)
+	if _score_pill and _score_pill.is_visible_in_tree():
+		anchor = _score_pill.get_global_rect()
+	var y := anchor.end.y + 8.0
+	for i in _reasons.size():
+		var p := _reasons[i]
+		var want := Vector2(clampf(anchor.position.x, UiStyle.SAFE, vp.x - p.size.x - UiStyle.SAFE), y)
+		if snap_last and i == _reasons.size() - 1:
+			p.position = want
+		else:
+			p.create_tween().tween_property(p, "position", want, 0.15)
+		y += p.size.y + 6.0
 
 
 ## 画面中央に大きく表示する。seconds 秒で消える(0 なら消さない)。
@@ -878,19 +923,40 @@ func _make_card(st: Dictionary, txt: String, col: Color) -> Dictionary:
 	_cards_parent().add_child(card)
 	card.reset_size()
 	card.visible = false
-	var d := {"card": card, "text": l, "from": from, "plane": null, "open": false}
-	# 紙飛行機: 送った人の席(画面の位置)から、カードの場所へ
 	var vp := get_viewport().get_visible_rect().size if get_viewport() else Vector2(1280, 720)
-	var start: Vector2 = st.get("from", Vector2(vp.x * 0.5, vp.y * 0.35))
+	var d := {"card": card, "text": l, "from": from, "plane": null, "open": false, "color": col,
+			"start": st.get("from", Vector2(vp.x * 0.5, vp.y * 0.35)), "sender_id": int(st.get("sender_id", -1)), "kind": str(st["kind"])}
+	# 同時にいくつも届いたら、1通ずつ順番に(前のものから STAMP_ARRIVE_INTERVAL 秒ずつずらす。見せ方だけで、ルールは変えない)
+	var now := Time.get_ticks_msec() / 1000.0
+	var at := maxf(now, _last_arrive + GameConfig.STAMP_ARRIVE_INTERVAL)
+	_last_arrive = at
+	if at - now > 0.01 and is_inside_tree():
+		get_tree().create_timer(at - now).timeout.connect(_launch_plane.bind(d))
+	else:
+		_launch_plane(d)
+	return d
+
+
+## 自分に届いた言葉: 前の言葉がいつ届いたか(秒。1通ずつ順番に届けるため)
+var _last_arrive := -100.0
+## 紙飛行機が画面の下のまん中で開いた(送った人の名札を光らせる・音・ふるえ。main がする)
+signal card_opened(sender_id: int, kind: String)
+
+
+## 紙飛行機を飛ばす: 送った人の頭の上から、画面の下のまん中へ
+func _launch_plane(d: Dictionary) -> void:
+	var card: Control = d["card"]
+	if not is_instance_valid(card) or card.is_queued_for_deletion():
+		return
+	var start: Vector2 = d["start"]
 	var plane := PaperPlane.new()
-	plane.color = col
+	plane.color = d["color"]
 	_cards_parent().add_child(plane)
 	plane.position = start
 	d["plane"] = plane
 	var tw := plane.create_tween()
 	tw.tween_method(_fly_plane.bind(d, start), 0.0, 1.0, GameConfig.STAMP_PLANE_TIME)
 	tw.tween_callback(_open_card.bind(d))
-	return d
 
 
 ## 紙飛行機の1こま(少し弧をえがいて、進む向きを向く)
@@ -920,6 +986,7 @@ func _open_card(d: Dictionary) -> void:
 	# 画面の下のまん中で、少し大きめに1秒見せる(そのあと左のカード置き場へスッと動く)
 	d["intro"] = GameConfig.STAMP_CARD_INTRO_TIME
 	card.visible = true
+	card_opened.emit(int(d.get("sender_id", -1)), str(d.get("kind", "")))
 	_layout_cards(0.0, 0.0)
 	AudioDirector.sfx("vote_pon", -6.0, 1.15)
 

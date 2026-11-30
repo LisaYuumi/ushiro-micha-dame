@@ -17,7 +17,7 @@
 
 訳さないもの: 人の名前の例(あおい)、書道の字の飾り(友・夢・花)、絵文字。
 
-## 一覧(611)
+## 一覧(622)
 
 | キー(日本語の元の文) | 英語 |
 |---|---|
@@ -360,6 +360,17 @@
 | いたずらっ子! | Prankster! |
 | ドクン…うしろを鬼が通っている! | Thump... the oni is right behind you! |
 | ドック | Ba- |
+| %sの画面では… | On %s's screen... |
+| %sには、こう届いた! | Here's what %s got! |
+| %sはお手つき! | %s turned around for nothing! |
+| %sは落とされたのに気づかなかった! | %s never noticed the drop! |
+| ほかにも書き換えられていた! | More words were swapped! |
+| いたずらっ子のしわざ | The Prankster's work |
+| みんなを待っています… | Waiting for everyone... |
+| %sの『%s』→『%s』 | %s's "%s" → "%s" |
+| %sを助けた! | Helped %s! |
+| だました! | Fooled them! |
+| 手下を当てた! | Caught a minion! |
 | みんなで遊ぶ | Play Together |
 | ◀ はじめてならこちら! | ◀ New? Start here! |
 | ← もどる | ← Back |

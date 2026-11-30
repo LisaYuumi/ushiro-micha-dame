@@ -122,10 +122,11 @@ func _process(delta: float) -> void:
 	if not GameConfig.HEART_ENABLED:
 		# 心臓の音は鳴らさない。鬼がうしろにいる間は BGM を下げて(足音・落とした音を聞かせる)、離れたら1秒かけて戻す
 		_heart_test = 0.0
-		var want := GameConfig.ONI_BEHIND_BGM_DUCK_DB * smoothstep(0.0, 0.15, behind)
+		var want := GameConfig.ONI_BEHIND_BGM_DUCK_DB * smoothstep(0.0, 0.15, behind) if GameConfig.ONI_BEHIND_DUCK_ENABLED else 0.0
 		if _drop_duck_left > 0.0:
 			_drop_duck_left -= delta
-			want = minf(want, GameConfig.DROP_BGM_DUCK_DB)
+			if GameConfig.DROP_DUCK_ENABLED:
+				want = minf(want, GameConfig.DROP_BGM_DUCK_DB)
 		var down := want < _duck
 		var rate := 40.0 if down else absf(minf(GameConfig.ONI_BEHIND_BGM_DUCK_DB, GameConfig.DROP_BGM_DUCK_DB)) / GameConfig.ONI_BEHIND_DUCK_RELEASE
 		_duck = move_toward(_duck, want, delta * rate)

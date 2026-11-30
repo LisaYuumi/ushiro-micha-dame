@@ -141,6 +141,8 @@ const ONI_CAM_LOOK_HEIGHT := 1.5
 const STAMP_SLOTS := 3
 ## 自分に届いた言葉のカードを同時に出しておく数(多くなったら、いちばん古いものから消す。時間では消さない。ラウンドが終わったら全部消す)
 const MY_STAMP_CARDS := 3
+## 点が入った理由のふきだし(「+1 dogを助けた!」)を出しておく秒数
+const SCORE_REASON_TIME := 1.5
 ## ロビーのうしろの教室: カメラが回る速さ(ラジアン/秒)
 const LOBBY_CAM_SPEED := 0.06
 ## ほかの人どうしの言葉: 頭の上に出す数(今その人が持っている言葉を全部。新しいものが上。STAMP_SLOTS と同じにする)
@@ -157,7 +159,9 @@ const STAMP_CARD_FROM_FONT := 17
 const STAMP_CARD_BORDER := 5
 const STAMP_CARD_BOTTOM := 96.0
 ## 届いたカードを、まず画面の下のまん中で少し大きめに見せる秒数と大きさ(そのあと左のカード置き場へ)
-const STAMP_CARD_INTRO_TIME := 1.0
+const STAMP_CARD_INTRO_TIME := 0.6
+## 同時に届いた言葉を、1通ずつ順番に届ける間かく(秒)
+const STAMP_ARRIVE_INTERVAL := 1.0
 const STAMP_CARD_POP_SCALE := 1.5
 ## 届いたスタンプは、鬼がこの周数だけ歩いたら消える(0.5 = 半周)
 const STAMP_EXPIRE_LAPS := 0.5
@@ -297,9 +301,14 @@ const ONI_SHADOW_ALPHA := 0.8
 ## ドキドキの演出(心臓の音・振り向くボタンから飛び出すハート・はじめての説明・⚙の「試しに鳴らす」)を使うか。
 ## いまは使わない(静けさで緊張させる。鬼がうしろにいる間は BGM を下げて、足音と落とした音を聞かせる)
 const HEART_ENABLED := false
+## 鬼が自分のうしろにいる間に BGM を下げるか(いまは下げない。急に小さくなって違和感があったので。
+## かわりに、鬼の足音と落とした音を BGM に埋もれない音にしている)
+const ONI_BEHIND_DUCK_ENABLED := false
 ## 鬼が自分のうしろにいる間(条件はドキドキと同じ)に BGM を下げる量(dB)と、離れたあと元にもどる秒数
 const ONI_BEHIND_BGM_DUCK_DB := -10.0
 const ONI_BEHIND_DUCK_RELEASE := 1.0
+## 落とした音が鳴ったときに BGM を下げるか(いまは下げない。BGM の大きさはずっと同じ)
+const DROP_DUCK_ENABLED := false
 ## 落とし物を落とした音(本物もフェイクも)が鳴ったとき、ほかの音(BGM)を少しの間下げる量(dB)と秒数(落とした音の大きさはそのまま)
 const DROP_BGM_DUCK_DB := -12.0
 const DROP_DUCK_TIME := 1.2
@@ -335,7 +344,7 @@ const HEART_BUTTON_BULGE := 0.07
 const HEART_RISE := 3.0
 const HEART_FALL := 0.7
 ## 鬼がうしろに近いとき、歩く足音を大きくする分(dB。いちばん近いとき)
-const ONI_NEAR_STEP_BOOST_DB := 10.0
+const ONI_NEAR_STEP_BOOST_DB := 13.0
 
 # --- 人の鬼の歩き方 ---
 ## スティックを歩く向きと反対に、この割合より倒したら止まる
@@ -470,8 +479,10 @@ const PRANK_BOT_FIX_CHANCE := 0.5
 const PRANK_BOT_FIX_DELAY := 1.6
 const PRANK_BOT_TRUST_MULT := 0.75
 ## いたずらっ子のネタばらし(投票の結果のあと「次へ」で): 書き換え1つあたりの秒数・吹き出しの文字の大きさ
-const PRANK_REVEAL_ITEM_TIME := 1.5
-const PRANK_REVEAL_FONT := 64
+const PRANK_REVEAL_ITEM_TIME := 3.0
+## ネタばらしの最後の、ほかの書き換えのまとめを出す秒数
+const PRANK_REVEAL_SUMMARY_TIME := 3.0
+const PRANK_REVEAL_FONT := 48
 
 # --- 蜃気楼!(海辺だけ): 本物が見えるのは少しの人だけ。ほかの全員には、同じ場所にニセの落とし物が見える ---
 ## 本物が見える人の数(鬼以外が4人以下なら MIRAGE_TRUE_SMALL)

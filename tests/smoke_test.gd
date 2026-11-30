@@ -416,7 +416,8 @@ func _check_heart() -> void:
 		ad._process(0.5)
 		var bi := AudioServer.get_bus_index(Sfx.BUS_BGM)
 		var amp := AudioServer.get_bus_effect(bi, 0) as AudioEffectAmplify
-		_check(amp != null and amp.volume_db < -2.0, "ドキドキ: 鳴っている間は BGM を下げる(%.1f dB)" % (amp.volume_db if amp else 0.0))
+		if GameConfig.HEART_ENABLED or GameConfig.ONI_BEHIND_DUCK_ENABLED:
+			_check(amp != null and amp.volume_db < -2.0, "ドキドキ: 鳴っている間は BGM を下げる(%.1f dB)" % (amp.volume_db if amp else 0.0))
 		# 速さ: 近いほど速い(1分に70回 → 140回)
 		_check(GameConfig.HEART_BPM_FAR == 70.0 and GameConfig.HEART_BPM_NEAR == 140.0, "ドキドキ: 3mで1分に70回、すぐうしろで140回")
 	_check(v._step_player.volume_db > GameConfig.FOOTSTEP_VOLUME_DB + 1.0, "ドキドキ: 鬼の足音が大きくなる")
@@ -481,15 +482,16 @@ func _check_heart() -> void:
 			for i in 10:
 				ad.set_heart(0.8, 0.8)
 				ad._process(0.05)
-			_check(ad._duck <= GameConfig.ONI_BEHIND_BGM_DUCK_DB + 0.5, "鬼がうしろ: BGM を下げる(%.1f dB)" % ad._duck)
+			if GameConfig.ONI_BEHIND_DUCK_ENABLED:
+				_check(ad._duck <= GameConfig.ONI_BEHIND_BGM_DUCK_DB + 0.5, "鬼がうしろ: BGM を下げる(%.1f dB)" % ad._duck)
+			else:
+				_check(absf(ad._duck) < 0.01, "鬼がうしろ: BGM の大きさは変えない(%.1f dB)" % ad._duck)
 			ad.set_heart(0.0, 0.0)
 			ad._process(0.5)
-			var mid := ad._duck
-			ad._process(0.6)
-			_check(mid < -1.0 and ad._duck > -0.5, "鬼がうしろ: 離れたら1秒くらいかけて BGM を戻す(%.1f → %.1f dB)" % [mid, ad._duck])
 			ad.duck_for_drop()
 			ad._process(0.1)
-			_check(ad._duck < -3.0, "落とした音: 鳴ったら少しの間 BGM を下げる(%.1f dB)" % ad._duck)
+			if not GameConfig.DROP_DUCK_ENABLED:
+				_check(absf(ad._duck) < 0.01, "落とした音: BGM の大きさは変えない(%.1f dB)" % ad._duck)
 			ad._drop_duck_left = 0.0
 			ad._duck = 0.0
 	# 自分に届いた言葉: まず紙飛行機が飛んできて、ポンと開いてカード(ふちは送った人の色・「〇〇から」)。新しいものがいちばん大きい
@@ -498,7 +500,9 @@ func _check_heart() -> void:
 		{"kind": "safe", "text": "平気", "sender": "B", "sender_id": 2, "sender_color": Color.GREEN, "from": Vector2(300, 100)}])
 	var c_old: Dictionary = hud._cards["1|dropped"]
 	var c_new: Dictionary = hud._cards["2|safe"]
-	_check(c_new["plane"] != null and not (c_new["card"] as Control).visible, "届いた言葉: はじめは紙飛行機(カードはまだ出ない)")
+	_check(c_old["plane"] != null and not (c_old["card"] as Control).visible, "届いた言葉: はじめは紙飛行機(カードはまだ出ない)")
+	_check(c_new["plane"] == null, "届いた言葉: 同時に届いたら、1通ずつ順番に(2通目は少し待つ)")
+	hud._launch_plane(c_new)
 	hud._open_card(c_old)
 	hud._open_card(c_new)
 	# 届いた直後は、画面の下のまん中に少し大きめ
@@ -528,6 +532,17 @@ func _check_heart() -> void:
 	var could := gs.can_go_next()
 	gs.prank_reveal_on = true
 	_check(could and not gs.can_go_next(), "いたずらっ子のネタばらし: 場面の間は「次へ」を出さない")
+	# じっくり見せるのは、書き換えのせいでお手つき・見逃しになった件だけ。ほかはまとめ
+	gs.prank_log = [
+		{"sender": 1, "target": 2, "orig": Stamps.SAFE, "flipped": Stamps.DROPPED},
+		{"sender": 3, "target": 4, "orig": Stamps.DROPPED, "flipped": Stamps.SAFE},
+		{"sender": 5, "target": 6, "orig": Stamps.SAFE, "flipped": Stamps.DROPPED}]
+	gs.round_otetsuki = [2]
+	gs.result = {"reason": "missed", "loser": 4, "winner": 0}
+	var parts := PrankReveal.split_items(gs)
+	_check((parts[0] as Array).size() == 2 and (parts[1] as Array).size() == 1 and str(parts[0][0]["outcome"]) == "otetsuki"
+			and str(parts[0][1]["outcome"]) == "missed", "いたずらっ子のネタばらし: お手つき・見逃しの件だけじっくり、ほかはまとめる")
+	_check(PrankReveal.total_time_for(gs) >= GameConfig.PRANK_REVEAL_ITEM_TIME * 2.0, "いたずらっ子のネタばらし: 1件ずつ時間をかける")
 	gs.free() if not (gs is RefCounted) else null
 	oni.position = me.position - back * 2.0
 	# (鬼が離れたら、1〜2秒かけて小さくなって止まる)

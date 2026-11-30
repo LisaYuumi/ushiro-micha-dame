@@ -224,6 +224,7 @@ func build(state: GameState) -> void:
 	_vote_item_pos = Vector3.INF
 	_vote_item_top = Vector3.INF
 	_vote_focus = -1
+	_vote_eye = -1
 	_shake_left = 0.0
 	_obstacle_nodes.clear()
 	_milk_nodes.clear()
@@ -2732,6 +2733,8 @@ func set_vote_view(on: bool, state: GameState = null) -> void:
 	_vote_view_t = 0.0
 	_vote_cam_at = -100000
 	_vote_focus = -1
+	if _vote_eye >= 0:
+		set_vote_eye(-1)
 	_set_vote_scene(state if on else null)
 	if on:
 		var cam := get_viewport().get_camera_3d()
@@ -2751,6 +2754,40 @@ var _vote_focus := -1
 
 func set_vote_focus(id: int) -> void:
 	_vote_focus = id
+
+
+## いたずらっ子のネタばらし: カメラをその人の席の目線にする(look_at_id の人のほうを見る。-1 なら輪のまん中)。
+## id = -1 でやめる。目線の人の体は、カメラにかぶらないように隠す
+var _vote_eye := -1
+var _vote_eye_look := -1
+
+
+func set_vote_eye(id: int, look_at_id: int = -1) -> void:
+	if _vote_eye >= 0 and _actor_nodes.has(_vote_eye):
+		(_actor_nodes[_vote_eye] as Node3D).visible = true
+	_vote_eye = id
+	_vote_eye_look = look_at_id
+	if id >= 0 and _actor_nodes.has(id):
+		(_actor_nodes[id] as Node3D).visible = false
+		# (目線に切りかえるときは、すぐに。なめらかに動かすと、どこを見ているか分かりにくい)
+		_top_cam.global_transform = _vote_eye_transform(id, look_at_id)
+
+
+func _scene_pos(id: int) -> Vector3:
+	if _vote_scene.has(id):
+		return _vote_scene[id]["pos"]
+	var m := _actor_nodes.get(id) as Node3D
+	return m.global_position if m else Vector3.ZERO
+
+
+func _vote_eye_transform(id: int, look_at_id: int) -> Transform3D:
+	var foot := _scene_pos(id)
+	var inward := (-Vector3(foot.x, 0, foot.z)).normalized() if Vector2(foot.x, foot.z).length() > 0.01 else Vector3.FORWARD
+	var eye := foot + Vector3(0, 1.2, 0) + inward * 0.2
+	var look := Vector3(0, 0.8, 0)
+	if look_at_id >= 0:
+		look = _scene_pos(look_at_id) + Vector3(0, 1.1, 0)
+	return Transform3D.IDENTITY.translated(eye).looking_at(look, Vector3.UP)
 
 
 ## その人の頭と、頭の上の言葉がよく見える、少し上からのカメラ(全体のカメラと同じ向きから寄る)
@@ -2779,6 +2816,9 @@ func _update_vote_view(state: GameState, delta: float) -> void:
 		return
 	_vote_view_t += delta
 	var want := vote_camera_transform(state)
+	if _vote_eye >= 0:
+		_top_cam.global_transform = _vote_eye_transform(_vote_eye, _vote_eye_look)
+		return
 	if _vote_focus >= 0:
 		want = _vote_focus_transform(_vote_focus, want)
 	# (なめらかに近づく。振り返りの演出で、寄ったり引いたりする)

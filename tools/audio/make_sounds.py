@@ -1455,11 +1455,25 @@ def write(name, x):
                             os.path.join(OUT, name + ".wav")], check=True)
 
 
+def clarify_drop(x):
+    """落とし物の音を、BGM に埋もれにくくする(大きさの山はそのまま):
+    BGM とかぶりにくい高め(2〜5kHz)を少し足し、はじまりに短い「カッ」をつけて立ち上がりをはっきりさせる"""
+    peak = np.max(np.abs(x)) if len(x) else 0.0
+    if peak <= 0.0:
+        return x
+    hi = bandpass(x, 1800, 5000) * 0.9
+    tick = bandpass(noise(0.014), 2500, 6000) * env_exp(0.014, 0.003, 0.0005) * 0.45 * peak
+    y = mix(x + hi, tick)
+    return y * (peak / np.max(np.abs(y)))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     names = sys.argv[1:] or list(SOUNDS.keys())
     for name in names:
         x = SOUNDS[name]()
+        if name.startswith("drop_"):
+            x = clarify_drop(x)
         write(name, x)
         print("%-14s %5.2f s" % (name, len(x) / SR))
 
