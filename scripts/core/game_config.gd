@@ -150,6 +150,8 @@ const HEAD_STAMP_CHIPS := 3
 ## 頭の上の言葉がよける、みんなの頭の大きさ(m。名札の位置から下へ・左右の半分)
 const HEAD_AVOID_HEIGHT := 0.55
 const HEAD_AVOID_HALF_WIDTH := 0.3
+## 歩いている鬼が前を通って、頭の上の言葉と重なっている間の濃さ(言葉は動かさずに、少し薄くする)
+const STAMP_UNDER_ONI_ALPHA := 0.35
 ## 自分に届いた言葉: 送った人の席から紙飛行機が飛んでくる時間(秒)・紙飛行機の大きさ
 const STAMP_PLANE_TIME := 0.4
 const STAMP_PLANE_SIZE := 34.0
