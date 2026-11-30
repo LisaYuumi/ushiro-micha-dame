@@ -15,6 +15,10 @@ extends CanvasLayer
 ## ルーム主の「スキップ」は、全員が記念写真へ(main がお知らせで送る)。見た目だけ(状態は変えない)
 
 signal next_pressed
+## 次の舞台を変えた(ルーム主・ひとりのとき。"classroom" / "beach" / "night" / "random")
+signal stage_changed(choice: String)
+## 「ロビーにもどる」(ひとりのとき)
+signal lobby_pressed
 ## ルーム主が「スキップ」を押した(main が全員に送る)
 signal skip_pressed
 
@@ -251,6 +255,7 @@ func _show_banner(text: String, color: Color) -> void:
 
 func _process(delta: float) -> void:
 	_st += delta
+	_refresh_stage()
 	match _scene:
 		"end":
 			if _st >= END_TIME:
@@ -644,25 +649,53 @@ func _build_photo_ui() -> void:
 		np.add_child(nv)
 		_photo_ui.add_child(np)
 		_names[id] = np
-	# 下: 「新しい試合へ」/待っている案内
+	# 下: 「次の舞台: ◀ 教室 ▶」と「もう一度あそぶ ▶」「ロビーにもどる」/待っている案内
 	var foot := VBoxContainer.new()
 	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	foot.add_theme_constant_override("separation", 8)
 	_photo_ui.add_child(foot)
+	var srow := HBoxContainer.new()
+	srow.alignment = BoxContainer.ALIGNMENT_CENTER
+	srow.add_theme_constant_override("separation", 10)
+	srow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	foot.add_child(srow)
+	srow.add_child(_big_label(tr("次の舞台:"), 24, Color.WHITE))
+	if _is_host:
+		_stage_prev = _small_button("◀", func() -> void: _step_stage(-1))
+		srow.add_child(_stage_prev)
+	_stage_icon = StageIcon.new()
+	_stage_icon.custom_minimum_size = Vector2(78, 52)
+	_stage_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	srow.add_child(_stage_icon)
+	_stage_label = _big_label("", 26, Color.WHITE)
+	srow.add_child(_stage_label)
+	if _is_host:
+		_stage_next = _small_button("▶", func() -> void: _step_stage(1))
+		srow.add_child(_stage_next)
+	_refresh_stage()
 	if _footer_text != "":
 		foot.add_child(_big_label(_footer_text, 22, Color.WHITE))
 	if _next_label != "":
 		var nb := Button.new()
 		nb.text = _next_label
-		nb.custom_minimum_size = Vector2(380, 62)
+		nb.custom_minimum_size = Vector2(380, 66)
 		nb.focus_mode = Control.FOCUS_NONE
-		UiStyle.button(nb, true, 26)
+		UiStyle.button(nb, true, 28)
 		nb.pressed.connect(func() -> void:
 			AudioDirector.click()
 			next_pressed.emit())
+		nb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		foot.add_child(nb)
 		_next_button = nb
+	if show_lobby_button:
+		_lobby_button = _small_button(tr("ロビーにもどる"), func() -> void: lobby_pressed.emit())
+		_lobby_button.custom_minimum_size = Vector2(240, 46)
+		_lobby_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		foot.add_child(_lobby_button)
 	foot.reset_size()
 	foot.size = foot.get_combined_minimum_size()
+	_foot_h = foot.size.y + 16.0
 	foot.position = Vector2((vp.x - foot.size.x) / 2.0, vp.y - foot.size.y - 16.0)
 
 
@@ -684,7 +717,7 @@ func _update_photo_ui() -> void:
 		var p := cam.unproject_position(feet)
 		np.reset_size()
 		np.size = np.get_combined_minimum_size()
-		np.position = Vector2(clampf(p.x - np.size.x / 2.0, 4.0, vp.x - np.size.x - 4.0), minf(p.y + 2.0, vp.y - np.size.y - 86.0))
+		np.position = Vector2(clampf(p.x - np.size.x / 2.0, 4.0, vp.x - np.size.x - 4.0), minf(p.y + 2.0, vp.y - np.size.y - maxf(86.0, _foot_h + 6.0)))
 	var placed: Array[Rect2] = []
 	var list := _badges.keys()
 	list.sort_custom(func(x, y): return _view.actor_point(x, 0.0).x < _view.actor_point(y, 0.0).x)
@@ -797,10 +830,64 @@ func _exit_tree() -> void:
 		_view.ceremony_end()
 
 
-## スマホの指: 「新しい試合へ」「スキップ」を押す
+## スマホの指: 「もう一度あそぶ」「スキップ」「◀ ▶」「ロビーにもどる」を押す
 func _input(event: InputEvent) -> void:
 	if visible:
-		UiStyle.tap_buttons(event, [_next_button, _skip_button])
+		UiStyle.tap_buttons(event, [_next_button, _skip_button, _stage_prev, _stage_next, _lobby_button])
+		# PC: ← → キーでも舞台を切りかえる
+		if _is_host and _stage_icon and event is InputEventKey and event.pressed and not event.echo:
+			if (event as InputEventKey).keycode == KEY_LEFT:
+				_step_stage(-1)
+				get_viewport().set_input_as_handled()
+			elif (event as InputEventKey).keycode == KEY_RIGHT:
+				_step_stage(1)
+				get_viewport().set_input_as_handled()
+
+
+# --- 次の舞台(記念写真の画面の下) ---
+const STAGE_CHOICES := ["classroom", "beach", "night", "random"]
+## 「ロビーにもどる」を出すか(ひとりのとき。main が setup の前に決める)
+var show_lobby_button := false
+## 下の「次の舞台・もう一度あそぶ」のかたまりの高さ(足もとの名前をその上に置く)
+var _foot_h := 0.0
+var _stage_prev: Button
+var _stage_next: Button
+var _lobby_button: Button
+var _stage_icon: StageIcon
+var _stage_label: Label
+var _stage_shown := ""
+
+
+func _small_button(text: String, on_press: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(56, 52)
+	b.focus_mode = Control.FOCUS_NONE
+	UiStyle.button(b, false, 24)
+	b.pressed.connect(func() -> void:
+		AudioDirector.click()
+		on_press.call())
+	return b
+
+
+func _step_stage(d: int) -> void:
+	var cur := _state.next_stage if _state.next_stage != "" else _state.stage
+	var i := STAGE_CHOICES.find(cur)
+	var choice: String = STAGE_CHOICES[posmod(i + d, STAGE_CHOICES.size())]
+	stage_changed.emit(choice)
+	_refresh_stage()
+
+
+## 次の舞台の絵と名前(参加者は、ホストが変えるとすぐ変わる)
+func _refresh_stage() -> void:
+	if _stage_icon == null:
+		return
+	var cur := _state.next_stage if _state.next_stage != "" else _state.stage
+	if cur == _stage_shown:
+		return
+	_stage_shown = cur
+	_stage_label.text = tr("おまかせ") if cur == "random" else Items.stage_name(cur)
+	_stage_icon.stage = cur
 
 
 ## 画面をタップ(またはスペースキー)すると、次の場面へ早送り

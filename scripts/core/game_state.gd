@@ -163,6 +163,8 @@ var _last_prank_angle := -INF
 var prank_log: Array = []
 ## ネタばらしの場面(いたずらっ子のしわざ!)を見せている間(ルールを動かす人が「次へ」で始め、終わったら次のラウンドへ)
 var prank_reveal_on := false
+## 試合が終わったあとの「次の舞台」(ルーム主が記念写真の画面で選ぶ。"" = まだ選んでいない / "random" = おまかせ)
+var next_stage := ""
 ## ボットの言い直しの予定 [{"at"(ラウンドの秒), "sender", "target", "kind"}]
 var _bot_fixes: Array = []
 ## 蜃気楼!: 起きている間か・本物が見える人(鬼以外から少し。ホストだけが全員分を知る。参加者には自分のことだけ)・
@@ -1442,6 +1444,7 @@ func snapshot(viewer: int = -1) -> Dictionary:
 		"mirage_fake_people": mirage_fake_people if phase == Phase.RESULT else [],
 		"round": round_index,
 		"stage": stage,
+		"next_stage": next_stage,
 		"scores": scores,
 		"match_over": match_over,
 		"titles": titles,
@@ -1538,6 +1541,7 @@ func apply_snapshot(s: Dictionary) -> void:
 	mirage_fake_people = s.get("mirage_fake_people", [])
 	round_index = s["round"]
 	stage = Items.clean_stage(str(s.get("stage", "classroom")))
+	next_stage = str(s.get("next_stage", ""))
 	scores = s["scores"]
 	match_over = s["match_over"]
 	titles = s.get("titles", [])

@@ -671,6 +671,22 @@ func _check_tutorial() -> void:
 ## 試合の終わりの演出: 試合終了 → 表彰台 → 称号発表 → 称号 → 記念写真 が、早送りでつながる。スキップで記念写真へ
 func _check_ending() -> void:
 	var s: GameState = _main.state
+	# 試合のあとの「次の舞台」: おまかせは今の舞台とちがう舞台。選んだ舞台はロビーの設定にも覚える
+	var keep_stage := s.stage
+	var keep_profile := Profile.stage
+	s.stage = "beach"
+	s.next_stage = "random"
+	_main._resolve_next_stage()
+	_check(Profile.stage != "beach" and s.next_stage == "", "次の舞台: おまかせは、今遊んだ舞台とちがう舞台になる(%s)" % Profile.stage)
+	s.next_stage = "night"
+	_main._resolve_next_stage()
+	_check(Profile.stage == "night", "次の舞台: 選んだ舞台をロビーの設定にも覚える")
+	s.next_stage = ""
+	_main._resolve_next_stage()
+	_check(Profile.stage == "night", "次の舞台: 選んでいなければ、そのまま")
+	s.stage = keep_stage
+	Profile.stage = keep_profile
+	Profile.save()
 	s.phase = GameState.Phase.RESULT
 	s.round_index = GameConfig.ROUNDS_PER_MATCH - 1
 	s.voting_open = false

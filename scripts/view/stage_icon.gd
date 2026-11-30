@@ -17,6 +17,15 @@ func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, size)
 	var ink := GameConfig.COLOR_INK
 	match stage:
+		"random":
+			# おまかせ: サイコロ
+			draw_rect(r, Color("FFE27A"))
+			var side := minf(r.size.x, r.size.y) * 0.72
+			var die := Rect2((r.size - Vector2(side, side)) * 0.5, Vector2(side, side))
+			draw_rect(die.grow(2.0), ink)
+			draw_rect(die, Color.WHITE)
+			for p in [Vector2(0.25, 0.25), Vector2(0.75, 0.25), Vector2(0.5, 0.5), Vector2(0.25, 0.75), Vector2(0.75, 0.75)]:
+				draw_circle(die.position + die.size * p, side * 0.08, ink)
 		"beach":
 			draw_rect(r, Color("8FD3F4"))
 			draw_rect(Rect2(0, r.size.y * 0.45, r.size.x, r.size.y * 0.25), Color("2E8BC0"))

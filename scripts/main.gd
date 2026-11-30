@@ -345,7 +345,22 @@ func _i_am_oni() -> bool:
 
 
 ## 新しい試合を始める(ひとりのとき。ホストは「スタート」から)
+## 試合のあとに選んだ次の舞台を決める(おまかせなら、今遊んだ舞台とはなるべくちがう舞台をランダムに)。
+## ロビーの準備画面の舞台にも覚えておく
+func _resolve_next_stage() -> void:
+	var ch := state.next_stage
+	state.next_stage = ""
+	if ch == "":
+		return
+	if ch == "random":
+		var others: Array = Items.STAGES.filter(func(x): return x != state.stage)
+		ch = others[randi() % others.size()] if not others.is_empty() else state.stage
+	Profile.stage = Items.clean_stage(ch)
+	Profile.save()
+
+
 func _start_round() -> void:
+	_resolve_next_stage()
 	if mode == Mode.HOST:
 		_on_host_start()
 		return
@@ -986,11 +1001,19 @@ func _open_titles() -> void:
 	_reveal = null
 	_title_reveal = TitleReveal.new()
 	add_child(_title_reveal)
+	# 次の舞台: はじめは今遊んだ舞台(そのまま押せば同じ舞台)。選べるのはルーム主(ひとりなら自分)だけ
+	if mode != Mode.GUEST:
+		state.next_stage = state.stage
+	_title_reveal.show_lobby_button = mode == Mode.SOLO
 	if mode == Mode.GUEST:
-		_title_reveal.setup(view, state, _title_rows, state.titles, "", tr("ホストが「次へ」を押すと新しい試合"))
+		_title_reveal.setup(view, state, _title_rows, state.titles, "", tr("ホストが次の試合を始めるのを待っています…"))
 	else:
-		_title_reveal.setup(view, state, _title_rows, state.titles, tr("新しい試合へ ▶"), "")
+		_title_reveal.setup(view, state, _title_rows, state.titles, tr("もう一度あそぶ ▶"), "")
 	_title_reveal.next_pressed.connect(hud._press_next)
+	_title_reveal.stage_changed.connect(func(choice: String) -> void:
+		if mode != Mode.GUEST:
+			state.next_stage = choice)
+	_title_reveal.lobby_pressed.connect(back_to_lobby)
 	# ルーム主の「スキップ」: 全員が記念写真へ(お知らせで参加者にも送る)
 	_title_reveal.skip_pressed.connect(func() -> void:
 		if mode != Mode.GUEST:
