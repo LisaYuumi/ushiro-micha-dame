@@ -153,6 +153,9 @@ const STAMP_CARD_FONT := 26
 const STAMP_CARD_FROM_FONT := 17
 const STAMP_CARD_BORDER := 5
 const STAMP_CARD_BOTTOM := 96.0
+## 届いたカードを、まず画面の下のまん中で少し大きめに見せる秒数と大きさ(そのあと左のカード置き場へ)
+const STAMP_CARD_INTRO_TIME := 1.0
+const STAMP_CARD_POP_SCALE := 1.5
 ## 届いたスタンプは、鬼がこの周数だけ歩いたら消える(0.5 = 半周)
 const STAMP_EXPIRE_LAPS := 0.5
 ## 1人が1ラウンドに送れる数。-1 = 何回でも送れる(同じ相手には1ラウンド1回まで)

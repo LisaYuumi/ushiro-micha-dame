@@ -208,7 +208,7 @@ static func decide(stats: Dictionary, ids: Array, stage: String, rng: RandomNumb
 		history: Dictionary = {}) -> Array:
 	if rng == null:
 		rng = RandomNumberGenerator.new()
-		rng.randomize()
+		rng.seed = GameState.fresh_seed()
 	# 直近3試合で出た称号は、ほかに当てはまる称号があれば選ばない(まず除いて選ぶ)。
 	# 3つに足りなければ、直前の試合の称号だけ除いて足す。直前の試合の称号は、ほかに1つも選べないときだけ
 	var recent: Array = history.get("recent", [])

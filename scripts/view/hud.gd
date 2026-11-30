@@ -898,8 +898,8 @@ func _fly_plane(k: float, d: Dictionary, start: Vector2) -> void:
 	var plane: Control = d["plane"]
 	if plane == null or not is_instance_valid(plane):
 		return
-	var card: Control = d["card"]
-	var goal := card.position + Vector2(card.size.x * 0.5, card.size.y * 0.5)
+	# (まず画面の下のまん中=自分の席のあたりへ。そこで開いてから、左のカード置き場へ動く)
+	var goal := _card_center_pos()
 	var p := start.lerp(goal, k) + Vector2(0, -90.0 * sin(k * PI))
 	var dir := p - plane.position
 	if dir.length() > 0.5:
@@ -917,9 +917,21 @@ func _open_card(d: Dictionary) -> void:
 		return
 	d["open"] = true
 	d["pop"] = 0.0
+	# 画面の下のまん中で、少し大きめに1秒見せる(そのあと左のカード置き場へスッと動く)
+	d["intro"] = GameConfig.STAMP_CARD_INTRO_TIME
 	card.visible = true
 	_layout_cards(0.0, 0.0)
 	AudioDirector.sfx("vote_pon", -6.0, 1.15)
+
+
+## 届いたカードを最初に見せる場所(画面の下のまん中=自分の席のあたり。送るバー・振り向くボタンにかからない高さ)
+func _card_center_pos() -> Vector2:
+	var vp := get_viewport().get_visible_rect().size
+	var y := vp.y * 0.7
+	var sp := send_panel_rect()
+	if sp.has_area():
+		y = minf(y, sp.position.y - 60.0)
+	return Vector2(vp.x * 0.5, y)
 
 
 ## カードの並び: いちばん新しいものが下で大きく、古いものほど上で小さく薄く
@@ -952,8 +964,18 @@ func _layout_cards(blend: float, delta: float) -> void:
 			m = lerpf(0.2, 1.15, k / 0.12) if k < 0.12 else lerpf(1.15, 1.0, clampf((k - 0.12) / 0.1, 0.0, 1.0))
 			c["pop"] = k + delta if k < 0.22 else -1.0
 		var cur_sc := card.scale.x / maxf(c.get("m", 1.0), 0.01)
-		cur_sc = lerpf(cur_sc, sc, blend) if c["open"] else sc
 		c["m"] = m
+		if c["open"] and float(c.get("intro", 0.0)) > 0.0:
+			# 届いた直後: 画面の下のまん中に、少し大きめ
+			c["intro"] = float(c["intro"]) - delta
+			var big := GameConfig.STAMP_CARD_POP_SCALE
+			var center := _card_center_pos()
+			card.scale = Vector2.ONE * big * m
+			card.position = center - Vector2(card.size.x * big * 0.5, card.size.y * 0.5)
+			card.modulate.a = 1.0
+			y -= h + 6.0
+			continue
+		cur_sc = lerpf(cur_sc, sc, blend) if c["open"] else sc
 		card.scale = Vector2.ONE * cur_sc * m
 		card.position = card.position.lerp(want, blend) if c["open"] else want
 		card.modulate.a = lerpf(card.modulate.a, a, blend) if c["open"] else a

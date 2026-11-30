@@ -34,7 +34,7 @@ func reset(seed_value: int = -1) -> void:
 	if seed_value >= 0:
 		rng.seed = seed_value
 	else:
-		rng.randomize()
+		rng.seed = GameState.fresh_seed()
 
 
 func update(state: GameState, delta: float) -> void:

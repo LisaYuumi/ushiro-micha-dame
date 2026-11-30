@@ -114,14 +114,8 @@ func build(state: GameState, models: Dictionary, show_personality: bool) -> void
 			bubbles.append(b)
 			styles.append(st)
 			labels.append(l)
-		# いくつたまっているか(●●○。いっぱいなら赤く「いっぱい」)。言葉の吹き出しのいちばん上に出す
-		var cnt := UiStyle.label("", 15, Color.WHITE)
-		cnt.add_theme_color_override("font_outline_color", GameConfig.COLOR_INK)
-		cnt.add_theme_constant_override("outline_size", 5)
-		cnt.visible = false
-		add_child(cnt)
 		_tags[a.id] = {"panel": p, "label": tl, "model": models[a.id], "bubbles": bubbles, "styles": styles, "labels": labels,
-				"name": tag_name, "style": tst, "crown": crown, "score": sc, "count": cnt}
+				"name": tag_name, "style": tst, "crown": crown, "score": sc}
 	_voted.clear()
 	_revealed.clear()
 	_marker = UiStyle.pill(Locale.t("送る相手") + " ▼", 20, true)
@@ -462,8 +456,7 @@ func update(state: GameState, cam: Camera3D) -> void:
 		placed.append(r)
 		p.visible = not _tags_hidden
 		p.position = r.position.floor()
-		# (送れない人(両どなり・もう送った・いっぱい)は、名前を薄くしておく。押す前に分かるように)
-		var blocked := can_stamp and state.stamp_block_reason(me.id, id) in ["neighbor", "already", "full"]
+		var blocked := can_stamp and state.stamp_block_reason(me.id, id) in ["neighbor", "already"]
 		p.modulate.a = BLOCKED_ALPHA if blocked else 1.0
 		_tag_rects[id] = r
 	# 2) 頭の上: 届いている言葉(プレイ中)または証拠(投票中)を、頭のすぐ上に下から積む
@@ -485,8 +478,6 @@ func update(state: GameState, cam: Camera3D) -> void:
 		if nodes.is_empty() or not alive or cam.is_position_behind(anchor):
 			for n in nodes:
 				(n as Control).visible = false
-			if _tags.has(id):
-				(_tags[id]["count"] as Control).visible = false
 			if alive and not cam.is_position_behind(anchor):
 				var hp := cam.unproject_position(anchor)
 				_head_rects[id] = Rect2(hp, Vector2.ZERO)
@@ -508,15 +499,6 @@ func update(state: GameState, cam: Camera3D) -> void:
 				c0.modulate.a = [1.0, 0.85, 0.7][mini(age, 2)]
 			w = maxf(w, bs.x * sc)
 			h += bs.y * sc + 2.0
-		var cnt_l: Label = _tags[id]["count"] if _tags.has(id) else null
-		if cnt_l and not _vote_on:
-			var n := nodes.size()
-			var full := n >= GameConfig.STAMP_SLOTS
-			cnt_l.text = "●".repeat(n) + "○".repeat(maxi(GameConfig.STAMP_SLOTS - n, 0)) + (" " + Locale.t("いっぱい") if full else "")
-			cnt_l.add_theme_color_override("font_color", Color("FF6B5B") if full else Color.WHITE)
-			cnt_l.size = cnt_l.get_combined_minimum_size()
-			h += cnt_l.size.y
-			w = maxf(w, cnt_l.size.x)
 		# (お手つきの人は、吹き出しの上に「ガーン!」の分も)
 		var mark_h := 0.0
 		if _vote_on and _oops_marks.has(id):
@@ -539,10 +521,6 @@ func update(state: GameState, cam: Camera3D) -> void:
 			y -= bs.y + 2.0
 			c.position = Vector2(r.get_center().x - bs.x / 2.0, y).floor()
 			c.visible = (not _bubbles_hidden or _vote_on) and i < count
-		if cnt_l:
-			cnt_l.visible = not _vote_on and not _bubbles_hidden and not nodes.is_empty()
-			if cnt_l.visible:
-				cnt_l.position = Vector2(r.get_center().x - cnt_l.size.x / 2.0, y - cnt_l.size.y).floor()
 	# 投票の目印: 落とし物の上の「▼」(上下にぴょこぴょこ)と、お手つきの人の頭の上(吹き出しの上)の「ガーン!」
 	if _item_mark:
 		var show := _item_mark_pos != Vector3.INF and not cam.is_position_behind(_item_mark_pos) and (_reveal_all or _reveal_item)
@@ -704,27 +682,17 @@ static func n_ctrl(n: Variant) -> Control:
 	return n as Control
 
 
-## 送ろうとした相手がいっぱい: その人の頭の上に、小さく「いっぱい!」を1秒
-func pop_full(id: int) -> void:
-	if not _head_rects.has(id):
+## 言葉を送ってくれた人の名札を、一瞬光らせる(自分に言葉が届いたとき)
+func flash_tag(id: int) -> void:
+	if not _tags.has(id):
 		return
-	var hr: Rect2 = _head_rects[id]
-	var l := UiStyle.label(Locale.t("いっぱい!"), 22, Color("FF6B5B"))
-	l.add_theme_color_override("font_outline_color", Color.WHITE)
-	l.add_theme_constant_override("outline_size", 8)
-	add_child(l)
-	l.reset_size()
-	var vp := get_viewport().get_visible_rect().size
-	l.position = Vector2(clampf(hr.get_center().x - l.size.x / 2.0, 4.0, vp.x - l.size.x - 4.0), maxf(hr.position.y - l.size.y - 4.0, _label_top))
-	l.pivot_offset = l.size / 2.0
-	l.scale = Vector2(0.5, 0.5)
-	var tw := l.create_tween()
-	tw.tween_property(l, "scale", Vector2(1.1, 1.1), 0.08)
-	tw.tween_property(l, "scale", Vector2.ONE, 0.06)
-	tw.tween_interval(0.7)
-	tw.tween_property(l, "modulate:a", 0.0, 0.16)
-	tw.tween_callback(l.queue_free)
-	AudioDirector.sfx("oops", -12.0, 1.3)
+	var p: PanelContainer = _tags[id]["panel"]
+	p.pivot_offset = p.size * 0.5
+	p.self_modulate = Color(2.2, 2.0, 0.8)
+	var tw := p.create_tween()
+	tw.tween_property(p, "scale", Vector2(1.3, 1.3), 0.1)
+	tw.tween_property(p, "scale", Vector2.ONE, 0.25)
+	tw.parallel().tween_property(p, "self_modulate", Color.WHITE, 0.6)
 
 
 func _fit(base: Rect2, vp: Vector2, top: float, placed: Array[Rect2], step: float, tries: int, side := 0.7) -> Rect2:

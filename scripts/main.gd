@@ -51,6 +51,8 @@ var _jingle_hold := 0.0
 
 func _ready() -> void:
 	InputSetup.register()
+	# (randf() などのランダムも、毎回ちがう元から。Web 版で同じ並びにならないように)
+	seed(GameState.fresh_seed())
 	# GPU を使えていないブラウザでは、軽い動きにする(1秒30コマまで。CPU を休ませて、熱で遅くなるのを防ぐ)
 	print("GPU: %s, light mode: %s" % [Device.gpu_name(), Device.light_mode()])
 	if Device.light_mode():
@@ -1335,11 +1337,7 @@ func _on_tap(pos: Vector2) -> void:
 		return
 	# 送れない相手(8人のときの両どなり・このラウンド送った人)は、タップしても何もしない(名札が薄い)
 	var why := state.stamp_block_reason(state.local_player_id, id)
-	if why == "full":
-		# いっぱいの人: 送るバーは開かず、頭の上に小さく「いっぱい!」
-		ov.pop_full(id)
-		return
-	if why != "":
+	if why != "" and why != "full":
 		return
 	# 足もとが光り、頭の上に「送る相手」の印。下のまん中に「◯◯に送る」と3つの言葉
 	_stamp_target = id
@@ -1487,6 +1485,10 @@ func _show_event(e: Dictionary) -> void:
 		"stamp":
 			if e["target"] == me:
 				hud.flash_stamp(WorldView.STAMP_COLORS[e["kind"]])
+				# 送ってくれた人の名札を一瞬光らせる
+				var ovs := view.get_overlay()
+				if ovs:
+					ovs.flash_tag(int(e["sender"]))
 				view.play_stamp_sound(e["kind"])
 				# 対応しているスマホ(主に Android)では短く震える
 				Input.vibrate_handheld(150)
@@ -1509,13 +1511,7 @@ func _show_event(e: Dictionary) -> void:
 					"full": tr("この人はスタンプがいっぱい(%d つ)\n鬼が進むと空く。また送れるよ") % GameConfig.STAMP_SLOTS,
 					"teacher": tr("しーっ! 先生が見ている"),
 				}
-				if e.get("reason", "") == "full":
-					# (画面の真ん中には出さず、相手の頭の上に小さく)
-					var ovf := view.get_overlay()
-					if ovf:
-						ovf.pop_full(int(e["target"]))
-				else:
-					hud.show_message(why.get(e.get("reason", ""), tr("いまは送れない")), Color(0.3, 0.3, 0.3), 1.4)
+				hud.show_message(why.get(e.get("reason", ""), tr("いまは送れない")), Color(0.3, 0.3, 0.3), 1.4)
 		"dropped":
 			_last_sound = "本物"
 		"rustle":

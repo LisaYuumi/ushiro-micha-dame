@@ -304,7 +304,12 @@ func start_match_custom(seed_value: int, human_ids: Array, first_oni: int, names
 	if seed_value >= 0:
 		rng.seed = seed_value
 	else:
-		rng.randomize()
+		# (Web 版では randomize() が毎回同じような値になることがあり、手下などが毎回同じになっていた。
+		#  OS の安全な乱数(Web では crypto.getRandomValues)と時刻を合わせて作る)
+		rng.seed = fresh_seed()
+	print("match seed: %d" % rng.seed)
+	_minion_times = {}
+	_prev_minions = []
 	_init_seats()
 	humans_only_oni = humans_only
 
@@ -496,6 +501,47 @@ func _lineup_after_result() -> Array:
 
 
 ## seat_ids[i] の人を席 i に座らせ、oni を鬼にしてラウンドを始める
+## ランダムの元(シード)を新しく作る: OS の安全な乱数 8 バイト + 時刻
+static func fresh_seed() -> int:
+	var b := Crypto.new().generate_random_bytes(8)
+	var v := 0
+	for i in b.size():
+		v = (v << 8) | int(b[i])
+	v ^= Time.get_ticks_usec() * 2654435761
+	v ^= int(Time.get_unix_time_from_system() * 1000000.0)
+	return absi(v) if v != 0 else 1
+
+
+## この試合で手下になった回数(id -> 回数)と、前のラウンドの手下
+var _minion_times := {}
+var _prev_minions: Array = []
+
+
+## 手下を選ぶ: 同じ試合の中でなるべく全員に順番が回るように、まだ手下になっていない(回数の少ない)人から。
+## 前のラウンドの手下は、ほかに選べる人がいるかぎり選ばない
+func _pick_minions(seat_ids: Array, count: int) -> Array:
+	var picks := []
+	var pool := seat_ids.duplicate()
+	for k in count:
+		if pool.is_empty():
+			break
+		var cands := []
+		var fresh := pool.filter(func(x): return not (x in _prev_minions))
+		var base: Array = fresh if not fresh.is_empty() else pool
+		var least := 1 << 30
+		for id in base:
+			least = mini(least, int(_minion_times.get(id, 0)))
+		for id in base:
+			if int(_minion_times.get(id, 0)) == least:
+				cands.append(id)
+		var pick: int = cands[rng.randi_range(0, cands.size() - 1)]
+		pool.erase(pick)
+		picks.append(pick)
+		_minion_times[pick] = int(_minion_times.get(pick, 0)) + 1
+	_prev_minions = picks.duplicate()
+	return picks
+
+
 func _begin_round(seat_ids: Array, oni: int) -> void:
 	events.clear()
 	_round_time = 0.0
@@ -600,12 +646,7 @@ func _begin_round(seat_ids: Array, oni: int) -> void:
 	var count := 1
 	if seat_count >= GameConfig.MINION_TWO_MIN_SEATS and rng.randf() < GameConfig.MINION_TWO_CHANCE:
 		count = 2
-	var pool := seat_ids.duplicate()
-	minion_ids = []
-	for k in count:
-		var pick: int = pool[rng.randi_range(0, pool.size() - 1)]
-		pool.erase(pick)
-		minion_ids.append(pick)
+	minion_ids = _pick_minions(seat_ids, count)
 	minion_count = count
 	for m in minion_ids:
 		events.append({"type": "minion", "actor": m, "private_to": m})

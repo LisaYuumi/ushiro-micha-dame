@@ -101,6 +101,7 @@ func _process(delta: float) -> bool:
 	if _frames == 6:
 		_check_heart()
 		_check_stamp_full()
+		_check_minion_fair()
 	if _frames == 7:
 		_check_vote_scene()
 	_check_fall(delta)
@@ -300,6 +301,57 @@ func _check_vote_scene() -> void:
 	v.queue_free()
 
 
+## 手下: ランダムの元が毎回ちがい、どのラウンドでも自分が手下になる割合がだいたい同じ。同じ人が続けてならない
+func _check_minion_fair() -> void:
+	_check(GameState.fresh_seed() != GameState.fresh_seed(), "手下: ランダムの元(シード)は毎回ちがう")
+	var a := GameState.new()
+	a.start_match(-1, false, 7)
+	var b := GameState.new()
+	b.start_match(-1, false, 7)
+	_check(a.rng.seed != b.rng.seed, "手下: 試合を始めるたびにシードが変わる")
+	var matches := 1000
+	var per_round := []
+	for r in GameConfig.ROUNDS_PER_MATCH:
+		per_round.append(0)
+	var repeats := 0
+	var seqs := {}
+	for m in matches:
+		var s := GameState.new()
+		s.start_match(-1 if m >= 10 else m + 1, false, 7)
+		var me := s.local_player_id
+		var prev := []
+		var seq := ""
+		for r in GameConfig.ROUNDS_PER_MATCH:
+			if r > 0:
+				# 次のラウンド: 自分以外のだれかが鬼(ランダム)
+				var ids := []
+				for x in s.actors:
+					ids.append(x.id)
+				var oni: int = ids[1 + s.rng.randi_range(0, ids.size() - 2)]
+				ids.erase(oni)
+				s.round_index = r
+				s._begin_round(ids, oni)
+			if s.is_minion(me):
+				per_round[r] += 1
+			for id in s.minion_ids:
+				if id in prev:
+					repeats += 1
+			prev = s.minion_ids.duplicate()
+			seq += str(s.minion_ids)
+		if m < 10:
+			seqs[seq] = true
+	var mean := 0.0
+	for v in per_round:
+		mean += float(v) / per_round.size()
+	var ok := true
+	for v in per_round:
+		if absf(float(v) - mean) > mean * 0.35:
+			ok = false
+	_check(ok, "手下: どのラウンドでも自分が手下になる割合がだいたい同じ(1000試合: %s)" % str(per_round))
+	_check(repeats == 0, "手下: 同じ人が2ラウンド続けて手下にならない(%d 回)" % repeats)
+	_check(seqs.size() >= 8, "手下: ちがうシードの試合で、手下の並びが毎回同じにならない(%d / 10 通り)" % seqs.size())
+
+
 ## 「いっぱい」: 見えている言葉の数で決まる。1つしか届いていないのに、いっぱいにならない。鬼が進むと空く。ラウンドが変わると空になる
 func _check_stamp_full() -> void:
 	var s := GameState.new()
@@ -449,7 +501,15 @@ func _check_heart() -> void:
 	_check(c_new["plane"] != null and not (c_new["card"] as Control).visible, "届いた言葉: はじめは紙飛行機(カードはまだ出ない)")
 	hud._open_card(c_old)
 	hud._open_card(c_new)
+	# 届いた直後は、画面の下のまん中に少し大きめ
 	for i in 4:
+		hud._layout_cards(1.0, 0.08)
+	var vpw: float = hud.get_viewport().get_visible_rect().size.x
+	var cn: Control = c_new["card"]
+	_check(absf(cn.position.x + cn.size.x * cn.scale.x * 0.5 - vpw * 0.5) < 4.0 and cn.scale.x > 1.2,
+			"届いた言葉: 届いたら、まず画面の下のまん中で少し大きめに出る")
+	# 1秒たつと、左のカード置き場へ
+	for i in 12:
 		hud._layout_cards(1.0, 0.1)
 	var st_new := (c_new["card"] as PanelContainer).get_theme_stylebox("panel") as StyleBoxFlat
 	_check((c_new["card"] as Control).visible and st_new.border_color == Color.GREEN and (c_new["from"] as Label).text.contains("B"),
