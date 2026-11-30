@@ -392,6 +392,8 @@ EN = {
     "いたずらっ子!": "Prankster!",
     "ドクン…うしろを鬼が通っている!": "Thump... the oni is right behind you!",
     "ドック": "Ba-",
+    "いっぱい!": "Full!",
+    "いっぱい": "full",
     "みんなで遊ぶ": "Play Together",
     "◀ はじめてならこちら!": "◀ New? Start here!",
     "← もどる": "← Back",

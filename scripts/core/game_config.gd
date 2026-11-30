@@ -143,15 +143,16 @@ const STAMP_SLOTS := 3
 const MY_STAMP_CARDS := 3
 ## ロビーのうしろの教室: カメラが回る速さ(ラジアン/秒)
 const LOBBY_CAM_SPEED := 0.06
-## ほかの人どうしの言葉: 頭の上に出す数(新しいものから。1 = いちばん新しい1つだけ)
-const HEAD_STAMP_CHIPS := 1
+## ほかの人どうしの言葉: 頭の上に出す数(今その人が持っている言葉を全部。新しいものが上。STAMP_SLOTS と同じにする)
+const HEAD_STAMP_CHIPS := 3
 ## 自分に届いた言葉: 送った人の席から紙飛行機が飛んでくる時間(秒)・紙飛行機の大きさ
 const STAMP_PLANE_TIME := 0.4
-const STAMP_PLANE_SIZE := 46.0
+const STAMP_PLANE_SIZE := 34.0
 ## 開いたカード: 言葉の文字の大きさ・ふち(送った人の色)の太さ・画面の下からの高さ(スティックの上)
-const STAMP_CARD_FONT := 40
-const STAMP_CARD_BORDER := 8
-const STAMP_CARD_BOTTOM := 262.0
+const STAMP_CARD_FONT := 26
+const STAMP_CARD_FROM_FONT := 17
+const STAMP_CARD_BORDER := 5
+const STAMP_CARD_BOTTOM := 96.0
 ## 届いたスタンプは、鬼がこの周数だけ歩いたら消える(0.5 = 半周)
 const STAMP_EXPIRE_LAPS := 0.5
 ## 1人が1ラウンドに送れる数。-1 = 何回でも送れる(同じ相手には1ラウンド1回まで)

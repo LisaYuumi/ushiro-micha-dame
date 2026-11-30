@@ -100,6 +100,7 @@ func _process(delta: float) -> bool:
 		_check_carry()
 	if _frames == 6:
 		_check_heart()
+		_check_stamp_full()
 	if _frames == 7:
 		_check_vote_scene()
 	_check_fall(delta)
@@ -299,6 +300,37 @@ func _check_vote_scene() -> void:
 	v.queue_free()
 
 
+## 「いっぱい」: 見えている言葉の数で決まる。1つしか届いていないのに、いっぱいにならない。鬼が進むと空く。ラウンドが変わると空になる
+func _check_stamp_full() -> void:
+	var s := GameState.new()
+	s.start_round(1)
+	s.phase = GameState.Phase.WALKING
+	var seated := []
+	for a in s.actors:
+		if a.role == GameState.Role.SEATED:
+			seated.append(a)
+	var target: GameState.Actor = seated[0]
+	var senders := []
+	for a in s.actors:
+		if a.id != target.id and (a.role == GameState.Role.ONI or not s.is_stamp_neighbor(a.seat_index, target.seat_index)):
+			senders.append(a.id)
+	_check(s.send_stamp(senders[0], target.id, Stamps.DROPPED), "いっぱい: 1つ目は届く")
+	_check(s.active_stamps.get(target.id, []).size() == 1 and s.stamp_block_reason(senders[1], target.id) != "full",
+			"いっぱい: 1つしか届いていないときは、いっぱいにならない")
+	s.send_stamp(senders[1], target.id, Stamps.SAFE)
+	s.send_stamp(senders[2], target.id, Stamps.TRUST)
+	_check(s.active_stamps[target.id].size() == GameConfig.STAMP_SLOTS and s.stamp_block_reason(senders[3], target.id) == "full",
+			"いっぱい: %d つ届いたら、いっぱい" % GameConfig.STAMP_SLOTS)
+	# 鬼が半周すすむと古いものから消えて、また送れる
+	s.oni_angle += GameConfig.STAMP_EXPIRE_LAPS * TAU + 0.01
+	s._tick_stamps(0.0)
+	_check(s.active_stamps.get(target.id, []).size() < GameConfig.STAMP_SLOTS and s.stamp_block_reason(senders[3], target.id) != "full",
+			"いっぱい: 鬼が進むと空いて、また送れる")
+	s.send_stamp(senders[3], target.id, Stamps.SAFE)
+	s.next_round() if s.phase == GameState.Phase.RESULT else s.start_round(2)
+	_check(s.active_stamps.is_empty(), "いっぱい: ラウンドが始まると、全員の言葉が空になる")
+
+
 ## 鬼がうしろに来たときのドキドキ: 心臓の音・足音・画面のふち。離れたら戻る
 func _check_heart() -> void:
 	var s := GameState.new()
@@ -427,7 +459,8 @@ func _check_heart() -> void:
 			"届いた言葉: いちばん新しいものが下で大きく、古いものは上で小さい")
 	hud.show_my_stamps([])
 	_check(hud._cards.is_empty(), "届いた言葉: 消えたらカードも消える")
-	_check(GameConfig.HEAD_STAMP_CHIPS == 1 and GameConfig.MY_STAMP_CARDS == 3, "言葉: 頭の上は1人1つ、自分に届いた言葉のカードは3枚まで")
+	_check(GameConfig.HEAD_STAMP_CHIPS >= GameConfig.STAMP_SLOTS and GameConfig.MY_STAMP_CARDS >= GameConfig.STAMP_SLOTS,
+			"言葉: 頭の上も自分のカードも、持っている言葉を全部見せる(「いっぱい」と見えている数がそろう)")
 	# いたずらっ子のネタばらしの場面の間は、次のラウンドに進まない
 	var gs := GameState.new()
 	gs.phase = GameState.Phase.RESULT

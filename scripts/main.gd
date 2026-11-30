@@ -386,7 +386,6 @@ func _refresh_round_inner() -> void:
 	_round_start_scores = state.scores.duplicate()
 	_show_round_standings(prev_scores)
 	_round_notes = []
-	_my_cards.clear()
 	touch.set_oni_mode(_i_am_oni())
 	_last_sound = ""
 	# 前のラウンドで開いていた「◯◯に送る」は閉じる
@@ -528,7 +527,7 @@ func _physics_process(delta: float) -> void:
 		# 右下のボタン(振り向く・落とす)・スティック・言葉を送るバー・「発表へ」「次へ」のボタンにも重ねない
 		ov.set_label_top(maxf(hud.top_band_bottom(), 0.0) + 6.0)
 		var blocked: Array[Rect2] = touch.visible_button_rects()
-		for r in [hud.send_panel_rect(), hud.vote_button_rect()]:
+		for r in [hud.send_panel_rect(), hud.vote_button_rect(), hud.my_cards_rect()]:
 			if (r as Rect2).has_area():
 				blocked.append(r)
 		ov.set_blocked(blocked)
@@ -733,11 +732,6 @@ func _actor_screen_pos(id: int) -> Vector2:
 	return Vector2(clampf(sp.x, 0.0, vp.x), clampf(sp.y, -40.0, vp.y + 40.0))
 
 
-## 自分に届いた言葉(届いた順。{"id", "sender", "kind"})。「stamp」のお知らせで足す
-var _my_cards: Array = []
-var _my_card_serial := 0
-
-
 func _update_my_stamps() -> void:
 	var list := []
 	var me := state.get_local_player()
@@ -746,12 +740,12 @@ func _update_my_stamps() -> void:
 		hud.set_my_cards_hidden(true)
 		return
 	hud.set_my_cards_hidden(false)
-	# (自分に届いた言葉は、時間では消さない。届いた順に MY_STAMP_CARDS 枚まで。ラウンドが終わったら全部消す)
-	if state.phase == GameState.Phase.RESULT:
-		_my_cards.clear()
-	for st in _my_cards:
+	# (自分に届いた言葉は、ゲームのルールの言葉(active_stamps)と同じ。鬼が進むと古いものから消えて、また届くようになる。
+	#  「いっぱい」の数と、画面に見えているカードの数がいつも同じになるように)
+	var mine: Array = state.active_stamps.get(state.local_player_id, [])
+	for st in mine.slice(maxi(mine.size() - GameConfig.MY_STAMP_CARDS, 0)):
 		list.append({
-			"card_id": int(st["id"]),
+			"card_id": "%d|%s|%d" % [int(st["sender"]), str(st["kind"]), int(float(st.get("born_angle", 0.0)) * 1000.0)],
 			"kind": st["kind"],
 			"text": HeadOverlay.stamp_text(state, st["sender"], st["kind"]),
 			"sender": HeadOverlay.sender_name(state, st["sender"]),
@@ -1341,7 +1335,11 @@ func _on_tap(pos: Vector2) -> void:
 		return
 	# 送れない相手(8人のときの両どなり・このラウンド送った人)は、タップしても何もしない(名札が薄い)
 	var why := state.stamp_block_reason(state.local_player_id, id)
-	if why != "" and why != "full":
+	if why == "full":
+		# いっぱいの人: 送るバーは開かず、頭の上に小さく「いっぱい!」
+		ov.pop_full(id)
+		return
+	if why != "":
 		return
 	# 足もとが光り、頭の上に「送る相手」の印。下のまん中に「◯◯に送る」と3つの言葉
 	_stamp_target = id
@@ -1488,10 +1486,6 @@ func _show_event(e: Dictionary) -> void:
 			_update_help()
 		"stamp":
 			if e["target"] == me:
-				_my_card_serial += 1
-				_my_cards.append({"id": _my_card_serial, "sender": int(e["sender"]), "kind": str(e["kind"])})
-				while _my_cards.size() > GameConfig.MY_STAMP_CARDS:
-					_my_cards.pop_front()
 				hud.flash_stamp(WorldView.STAMP_COLORS[e["kind"]])
 				view.play_stamp_sound(e["kind"])
 				# 対応しているスマホ(主に Android)では短く震える
@@ -1515,7 +1509,13 @@ func _show_event(e: Dictionary) -> void:
 					"full": tr("この人はスタンプがいっぱい(%d つ)\n鬼が進むと空く。また送れるよ") % GameConfig.STAMP_SLOTS,
 					"teacher": tr("しーっ! 先生が見ている"),
 				}
-				hud.show_message(why.get(e.get("reason", ""), tr("いまは送れない")), Color(0.3, 0.3, 0.3), 1.4)
+				if e.get("reason", "") == "full":
+					# (画面の真ん中には出さず、相手の頭の上に小さく)
+					var ovf := view.get_overlay()
+					if ovf:
+						ovf.pop_full(int(e["target"]))
+				else:
+					hud.show_message(why.get(e.get("reason", ""), tr("いまは送れない")), Color(0.3, 0.3, 0.3), 1.4)
 		"dropped":
 			_last_sound = "本物"
 		"rustle":

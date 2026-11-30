@@ -856,12 +856,12 @@ func _cards_parent() -> Node:
 
 
 func _make_card(st: Dictionary, txt: String, col: Color) -> Dictionary:
-	var style := UiStyle.box(Color.WHITE, true, 20, GameConfig.STAMP_CARD_BORDER)
+	var style := UiStyle.box(Color.WHITE, true, 14, GameConfig.STAMP_CARD_BORDER)
 	style.border_color = col
-	style.content_margin_left = 18
-	style.content_margin_right = 18
-	style.content_margin_top = 6
-	style.content_margin_bottom = 10
+	style.content_margin_left = 12
+	style.content_margin_right = 12
+	style.content_margin_top = 3
+	style.content_margin_bottom = 6
 	var card := PanelContainer.new()
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	card.add_theme_stylebox_override("panel", style)
@@ -869,7 +869,7 @@ func _make_card(st: Dictionary, txt: String, col: Color) -> Dictionary:
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_theme_constant_override("separation", 0)
 	card.add_child(box)
-	var from := UiStyle.label(tr("%sから") % str(st["sender"]), 22, GameConfig.COLOR_INK)
+	var from := UiStyle.label(tr("%sから") % str(st["sender"]), GameConfig.STAMP_CARD_FROM_FONT, GameConfig.COLOR_INK)
 	box.add_child(from)
 	# 言葉は意味の色(見ろ系=赤、見るな系=青)
 	var l := UiStyle.label(txt, GameConfig.STAMP_CARD_FONT, HeadOverlay.kind_color(str(st["kind"])))
@@ -957,7 +957,7 @@ func _layout_cards(blend: float, delta: float) -> void:
 		card.scale = Vector2.ONE * cur_sc * m
 		card.position = card.position.lerp(want, blend) if c["open"] else want
 		card.modulate.a = lerpf(card.modulate.a, a, blend) if c["open"] else a
-		y -= h + 8.0
+		y -= h + 6.0
 
 
 ## 地の色の上で読みやすい文字の色(明るい地なら黒、暗い地なら白)
