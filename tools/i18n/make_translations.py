@@ -155,7 +155,6 @@ EN = {
     "気づかれた! 逃げろ!\nスティックを左右に倒してよける": "Spotted! Run!\nPush the stick left/right to dodge",
     "%s が追いかけた!": "%s gives chase!",
     "鬼 %d周目(%d周で自動で落とす)": "Oni lap %d (auto-drop at %d)",
-    "鬼が座るまで あと%d周": "Oni sits in %d lap(s)",
     "あなたは鬼": "You are the oni",
     "ラウンド %d/%d": "Round %d/%d",
     "いまの落とし物:%s": "Item: %s",

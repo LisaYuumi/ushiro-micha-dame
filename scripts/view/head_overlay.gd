@@ -463,6 +463,9 @@ func update(state: GameState, cam: Camera3D) -> void:
 	# (投票の証拠は、名札はよけない。頭の真上から離さないように、ほかの証拠と⚙だけよける)
 	var ev_placed: Array[Rect2] = [Rect2(Vector2(vp.x - GEAR_SIZE.x, 0), GEAR_SIZE)]
 	ev_placed.append_array(_blocked)
+	# (プレイ中: 言葉の吹き出しが、だれかの頭や顔にかぶらないように、みんなの頭の範囲もよける)
+	if not _vote_on:
+		placed.append_array(_head_areas(cam, vp))
 	for id in order:
 		var nodes: Array = []
 		if _vote_on:
@@ -678,6 +681,27 @@ func _move_imp(ph: Dictionary, bubble: Control) -> void:
 
 
 ## 札を画面の内側に収め、ほかの札と重ならない近くの場所をさがす(上下に少しずつ、少しだけ左右にも)
+## みんなの頭(顔)の、画面の上の範囲
+func _head_areas(cam: Camera3D, vp: Vector2) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	var right := cam.global_transform.basis.x
+	for id in _models:
+		var m: CharacterModel = _models[id]
+		if m == null or not is_instance_valid(m) or not m.visible:
+			continue
+		var top := m.tag_anchor() - Vector3(0, 0.2, 0)
+		var chin := top - Vector3(0, GameConfig.HEAD_AVOID_HEIGHT, 0)
+		if cam.is_position_behind(top) or cam.is_position_behind(chin):
+			continue
+		var a := cam.unproject_position(top)
+		var b := cam.unproject_position(chin)
+		var half := cam.unproject_position(top + right * GameConfig.HEAD_AVOID_HALF_WIDTH).distance_to(a)
+		var r := Rect2(Vector2(a.x - half, a.y), Vector2(half * 2.0, maxf(b.y - a.y, 1.0)))
+		if r.intersects(Rect2(Vector2.ZERO, vp)):
+			out.append(r)
+	return out
+
+
 static func n_ctrl(n: Variant) -> Control:
 	return n as Control
 

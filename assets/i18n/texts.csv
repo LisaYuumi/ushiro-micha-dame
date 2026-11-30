@@ -153,7 +153,6 @@ Push the stick left/right to dodge"
 Push the stick left/right to dodge"
 %s が追いかけた!,%s が追いかけた!,%s gives chase!
 鬼 %d周目(%d周で自動で落とす),鬼 %d周目(%d周で自動で落とす),Oni lap %d (auto-drop at %d)
-鬼が座るまで あと%d周,鬼が座るまで あと%d周,Oni sits in %d lap(s)
 あなたは鬼,あなたは鬼,You are the oni
 ラウンド %d/%d,ラウンド %d/%d,Round %d/%d
 いまの落とし物:%s,いまの落とし物:%s,Item: %s

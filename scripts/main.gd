@@ -1739,10 +1739,7 @@ func _update_help() -> void:
 	if _i_am_oni() and state.phase == GameState.Phase.WALKING:
 		var laps := int((state.oni_angle - state.oni_start_angle) / TAU) + 1
 		extra = tr("鬼 %d周目(%d周で自動で落とす)") % [laps, GameConfig.ONI_MAX_LAPS_BEFORE_DROP]
-	elif state.phase == GameState.Phase.CHASE:
-		var laps_left := maxi(int(ceilf((state.oni_seat_angle - state.oni_angle) / TAU)), 1)
-		extra = tr("鬼が座るまで あと%d周") % laps_left
-	elif _i_am_oni():
+	elif _i_am_oni() and state.phase != GameState.Phase.CHASE:
 		extra = tr("あなたは鬼")
 	hud.set_round_info(tr("ラウンド %d/%d") % [state.round_index + 1, GameConfig.ROUNDS_PER_MATCH],
 			tr("いまの落とし物:%s") % state.item_name(), extra, tr("あなた %d点") % state.scores.get(state.local_player_id, 0))

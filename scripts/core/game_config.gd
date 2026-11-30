@@ -145,6 +145,9 @@ const MY_STAMP_CARDS := 3
 const LOBBY_CAM_SPEED := 0.06
 ## ほかの人どうしの言葉: 頭の上に出す数(今その人が持っている言葉を全部。新しいものが上。STAMP_SLOTS と同じにする)
 const HEAD_STAMP_CHIPS := 3
+## 頭の上の言葉がよける、みんなの頭の大きさ(m。名札の位置から下へ・左右の半分)
+const HEAD_AVOID_HEIGHT := 0.55
+const HEAD_AVOID_HALF_WIDTH := 0.3
 ## 自分に届いた言葉: 送った人の席から紙飛行機が飛んでくる時間(秒)・紙飛行機の大きさ
 const STAMP_PLANE_TIME := 0.4
 const STAMP_PLANE_SIZE := 34.0
