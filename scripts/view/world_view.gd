@@ -466,6 +466,11 @@ func play_missed_scene(state: GameState, result: Dictionary) -> void:
 	_pop(loser, tr("トントン"), Color.WHITE)
 
 
+## 見逃しの演出が始まってからの秒数(していなければ大きな数)
+func missed_scene_time() -> float:
+	return float(_ms.get("t", 999.0)) if not _ms.is_empty() else 999.0
+
+
 func is_missed_scene_playing() -> bool:
 	return not _ms.is_empty() and not _ms.get("done", false)
 

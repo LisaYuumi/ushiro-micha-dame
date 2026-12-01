@@ -850,6 +850,14 @@ func _input(event: InputEvent) -> void:
 	var tap: bool = (event is InputEventScreenTouch and event.pressed) \
 			or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT)
 	if tap:
+		# (始まってすぐのタップ(鬼が来て思わず振り向くボタンを押した、など)と、ゲームのボタンの上のタップではとばさない。
+		#  前は、思わず押したタップで演出がとんで、動きが出ないことがあった)
+		if view.missed_scene_time() < GameConfig.MISSED_SKIP_GRACE:
+			return
+		var pos: Vector2 = event.position
+		for r in touch.visible_button_rects():
+			if (r as Rect2).has_point(pos):
+				return
 		view.skip_missed_scene()
 		get_viewport().set_input_as_handled()
 
