@@ -708,6 +708,19 @@ func _check_ending() -> void:
 	_check(scenes.slice(0, 4) == ["end", "podium", "intro", "award"] and scenes[scenes.size() - 1] == "photo",
 			"試合の終わり: 試合終了 → 表彰台 → 称号発表 → 称号 → 記念写真(%s)" % str(scenes))
 	_check(tr._photo_ui != null and tr._next_button != null, "試合の終わり: 記念写真に「新しい試合へ」")
+	# 次の舞台を切りかえても、◀ ▶・名前・ボタンは動かない
+	if tr._stage_prev and tr._stage_next:
+		tr._stage_prev.get_parent().notification(Container.NOTIFICATION_SORT_CHILDREN)
+		var before := [tr._stage_prev.get_global_rect(), tr._stage_next.get_global_rect(), tr._next_button.get_global_rect(), tr._stage_label.get_global_rect()]
+		var moved := false
+		for i in 4:
+			tr._step_stage(1)
+			tr._stage_prev.get_parent().notification(Container.NOTIFICATION_SORT_CHILDREN)
+			var now := [tr._stage_prev.get_global_rect(), tr._stage_next.get_global_rect(), tr._next_button.get_global_rect(), tr._stage_label.get_global_rect()]
+			for k in 4:
+				if not (now[k] as Rect2).is_equal_approx(before[k]):
+					moved = true
+		_check(not moved, "試合の終わり: 次の舞台を切りかえても、◀ ▶・名前・ボタンは動かない")
 	# 称号がない試合は、表彰台からそのまま記念写真へ。ルーム主のスキップで記念写真へ
 	_main._close_titles()
 	s.titles = []

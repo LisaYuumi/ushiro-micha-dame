@@ -649,54 +649,77 @@ func _build_photo_ui() -> void:
 		np.add_child(nv)
 		_photo_ui.add_child(np)
 		_names[id] = np
-	# 下: 「次の舞台: ◀ 教室 ▶」と「もう一度あそぶ ▶」「ロビーにもどる」/待っている案内
-	var foot := VBoxContainer.new()
-	foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	foot.alignment = BoxContainer.ALIGNMENT_CENTER
-	foot.add_theme_constant_override("separation", 8)
-	_photo_ui.add_child(foot)
+	# 下: 「次の舞台: ◀ 教室 ▶」と「もう一度あそぶ ▶」「ロビーにもどる」/待っている案内。
+	# (舞台を切りかえても何も動かないように、どれも決まった幅・決まった場所に置く)
+	var y := vp.y - 10.0
+	if show_lobby_button:
+		_lobby_button = _small_button(tr("ロビーにもどる"), func() -> void: lobby_pressed.emit())
+		_lobby_button.size = Vector2(FOOT_BUTTON_W * 0.7, 42)
+		UiStyle.fit(_lobby_button, 24, FOOT_BUTTON_W * 0.7 - 24.0)
+		y -= 42.0
+		_lobby_button.position = Vector2((vp.x - _lobby_button.size.x) / 2.0, y)
+		_photo_ui.add_child(_lobby_button)
+		y -= 6.0
+	if _next_label != "":
+		var nb := Button.new()
+		nb.text = _next_label
+		nb.focus_mode = Control.FOCUS_NONE
+		UiStyle.button(nb, true, 28)
+		UiStyle.fit(nb, 28, FOOT_BUTTON_W - 30.0)
+		nb.pressed.connect(func() -> void:
+			AudioDirector.click()
+			next_pressed.emit())
+		nb.size = Vector2(FOOT_BUTTON_W, 60)
+		y -= 60.0
+		nb.position = Vector2((vp.x - FOOT_BUTTON_W) / 2.0, y)
+		_photo_ui.add_child(nb)
+		_next_button = nb
+		y -= 6.0
+	if _footer_text != "":
+		var fl := _big_label(_footer_text, 22, Color.WHITE)
+		fl.size = Vector2(vp.x, 30)
+		fl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		y -= 30.0
+		fl.position = Vector2(0, y)
+		_photo_ui.add_child(fl)
+		y -= 4.0
+	# 舞台を選ぶところ: 名前の場所は、いちばん長い名前(英語もふくむ)に合わせた決まった幅で、真ん中そろえ
+	var font: Font = HudFont.get_font()
+	var name_w := 0.0
+	for st in STAGE_CHOICES:
+		var nm := tr("おまかせ") if st == "random" else Items.stage_name(st)
+		name_w = maxf(name_w, font.get_string_size(nm, HORIZONTAL_ALIGNMENT_LEFT, -1, STAGE_NAME_FONT).x)
+	name_w = minf(name_w + 12.0, STAGE_NAME_MAX_W)
 	var srow := HBoxContainer.new()
-	srow.alignment = BoxContainer.ALIGNMENT_CENTER
 	srow.add_theme_constant_override("separation", 10)
 	srow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	foot.add_child(srow)
-	srow.add_child(_big_label(tr("次の舞台:"), 24, Color.WHITE))
+	_photo_ui.add_child(srow)
+	var stage_head := _big_label(tr("次の舞台:"), 24, Color.WHITE)
+	srow.add_child(stage_head)
 	if _is_host:
 		_stage_prev = _small_button("◀", func() -> void: _step_stage(-1))
 		srow.add_child(_stage_prev)
 	_stage_icon = StageIcon.new()
-	_stage_icon.custom_minimum_size = Vector2(78, 52)
+	_stage_icon.custom_minimum_size = Vector2(72, 48)
 	_stage_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	srow.add_child(_stage_icon)
-	_stage_label = _big_label("", 26, Color.WHITE)
+	_stage_label = _big_label("", STAGE_NAME_FONT, Color.WHITE)
+	_stage_label.custom_minimum_size = Vector2(name_w, 0)
+	_stage_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_stage_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_stage_label.clip_text = true
+	_stage_name_w = name_w
 	srow.add_child(_stage_label)
 	if _is_host:
 		_stage_next = _small_button("▶", func() -> void: _step_stage(1))
 		srow.add_child(_stage_next)
 	_refresh_stage()
-	if _footer_text != "":
-		foot.add_child(_big_label(_footer_text, 22, Color.WHITE))
-	if _next_label != "":
-		var nb := Button.new()
-		nb.text = _next_label
-		nb.custom_minimum_size = Vector2(380, 66)
-		nb.focus_mode = Control.FOCUS_NONE
-		UiStyle.button(nb, true, 28)
-		nb.pressed.connect(func() -> void:
-			AudioDirector.click()
-			next_pressed.emit())
-		nb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		foot.add_child(nb)
-		_next_button = nb
-	if show_lobby_button:
-		_lobby_button = _small_button(tr("ロビーにもどる"), func() -> void: lobby_pressed.emit())
-		_lobby_button.custom_minimum_size = Vector2(240, 46)
-		_lobby_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		foot.add_child(_lobby_button)
-	foot.reset_size()
-	foot.size = foot.get_combined_minimum_size()
-	_foot_h = foot.size.y + 16.0
-	foot.position = Vector2((vp.x - foot.size.x) / 2.0, vp.y - foot.size.y - 16.0)
+	srow.reset_size()
+	var ssz := srow.get_combined_minimum_size()
+	y -= ssz.y
+	srow.position = Vector2(((vp.x - ssz.x) / 2.0), y).floor()
+	srow.size = ssz
+	_foot_h = vp.y - y + 8.0
 
 
 ## 称号のバッジは頭のすぐ上(下向きの三角で頭を指す。となり同士のときだけ上下にずらす)。
@@ -848,6 +871,11 @@ func _input(event: InputEvent) -> void:
 const STAGE_CHOICES := ["classroom", "beach", "night", "random"]
 ## 「ロビーにもどる」を出すか(ひとりのとき。main が setup の前に決める)
 var show_lobby_button := false
+## 下のボタンの幅・舞台の名前の文字の大きさと、名前の場所のいちばん広い幅
+const FOOT_BUTTON_W := 380.0
+const STAGE_NAME_FONT := 26
+const STAGE_NAME_MAX_W := 200.0
+var _stage_name_w := 160.0
 ## 下の「次の舞台・もう一度あそぶ」のかたまりの高さ(足もとの名前をその上に置く)
 var _foot_h := 0.0
 var _stage_prev: Button
@@ -887,6 +915,8 @@ func _refresh_stage() -> void:
 		return
 	_stage_shown = cur
 	_stage_label.text = tr("おまかせ") if cur == "random" else Items.stage_name(cur)
+	# (決まった幅に入りきらないときは、文字を少し小さく。幅そのものは変えない)
+	_stage_label.add_theme_font_size_override("font_size", UiStyle.fit_size(_stage_label.text, STAGE_NAME_FONT, _stage_name_w - 4.0, 14))
 	_stage_icon.stage = cur
 
 
