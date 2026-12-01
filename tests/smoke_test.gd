@@ -539,10 +539,10 @@ func _check_heart() -> void:
 		{"sender": 5, "target": 6, "orig": Stamps.SAFE, "flipped": Stamps.DROPPED}]
 	gs.round_otetsuki = [2]
 	gs.result = {"reason": "missed", "loser": 4, "winner": 0}
-	var parts := PrankReveal.split_items(gs)
-	_check((parts[0] as Array).size() == 2 and (parts[1] as Array).size() == 1 and str(parts[0][0]["outcome"]) == "otetsuki"
-			and str(parts[0][1]["outcome"]) == "missed", "いたずらっ子のネタばらし: お手つき・見逃しの件だけじっくり、ほかはまとめる")
-	_check(PrankReveal.total_time_for(gs) >= GameConfig.PRANK_REVEAL_ITEM_TIME * 2.0, "いたずらっ子のネタばらし: 1件ずつ時間をかける")
+	var items := PrankReveal.split_items(gs)
+	_check(items.size() == 3 and str(items[0]["outcome"]) == "otetsuki" and str(items[1]["outcome"]) == "missed" and str(items[2]["outcome"]) == "",
+			"いたずらっ子のネタばらし: 書き換えは全部1件ずつ見せる(結果があればつける)")
+	_check(PrankReveal.total_time_for(gs) >= GameConfig.PRANK_REVEAL_STEP_TIME * 4.0 * 3.0, "いたずらっ子のネタばらし: 1件ずつ時間をかける")
 	gs.free() if not (gs is RefCounted) else null
 	oni.position = me.position - back * 2.0
 	# (鬼が離れたら、1〜2秒かけて小さくなって止まる)

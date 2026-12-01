@@ -1,52 +1,64 @@
 class_name PrankReveal
 extends CanvasLayer
 ## いたずらっ子のネタばらし(いたずらっ子のラウンドで、書き換えが1つ以上あったときだけ)。
-## 投票の結果のあと「次へ」を押したら、順位の一覧の前に。書き換えられた人(送った人)の目線で、起きたことを再現する。
-## じっくり見せる(1件 GameConfig.PRANK_REVEAL_ITEM_TIME 秒)のは、書き換えのせいで受け取った人がお手つきした・
-## 落とされたのに気づかなかった件だけ:
-##   1. 「〇〇の画面では…」→ カメラを送った人の席の目線にして、受け取った人を見る
-##   2. 受け取った人の頭の上の吹き出しに、本当に押した言葉(「あなた:平気👍」)
-##   3. いたずらっ子が飛んできて、消しゴムで消して、クレヨンで書き換える(本人の画面と同じ)
-##   4. 「△△には、こう届いた!」→ カメラを受け取った人の目線に。紙飛行機で書き換えた言葉が届く
-##   5. 結果(「△△はお手つき!」「△△は落とされたのに気づかなかった!」)
-## それ以外の件は、最後に1行ずつまとめて出す。タップで次の件へ、「スキップ ▶▶」で全部とばす(自分の画面だけ)。
+## 投票の結果の画面を「次へ」で閉じたあと、順位の一覧の前に。書き換え1件を1枚の絵で見せる(全部・最大3件)。
+## うしろはその舞台をぼかしたもの(キャラ・文字は出さない)。
+##   上に「いたずらっ子のしわざ!」、右上に「1 / 3」。左に送った人、右に届いた人(大きく。下に「〇〇 が送った」「〇〇 に届いた」)、
+##   左から右へ矢印。次の順で少しずつ(GameConfig.PRANK_REVEAL_STEP_TIME 秒ずつ):
+##   1. 左の人の上に、本当に送った言葉の吹き出し
+##   2. 矢印の上に、いたずらっ子が登場して「にしし」
+##   3. 左の吹き出しの文字に赤い線(読めるまま)。矢印の下に、クレヨンで書いた吹き出し(書き換えた言葉)と「書きかえ!」
+##   4. 右の人の上に、届いた言葉
+##   5. 結果があれば、下のまん中に「appleはお手つき!」など
+## 「あなた」とは書かず、いつも名前(自分のときだけ「(あなた)」をつける)。
+## 1件出きったら PRANK_REVEAL_NEXT_WAIT 秒待って次へ。タップで次の件へ、「スキップ ▶▶」で全部とばす(自分の画面だけ)。
 ## 終わったら finished(オンラインでは、全員が見終わるか時間がたったら、ルールを動かす人が次へ進める)
 
 signal finished
 
 var _state: GameState
 var _view: WorldView
-var _hud: Hud
-var _detail: Array = []
-var _summary: Array = []
-var _t := 0.0
-var _phase := "intro" # intro / item / summary / done
+var _items: Array = []
 var _idx := -1
-var _item_t := 0.0
-var _imp: PrankImp
-var _laugh: Label
-var _title: Label
-var _bubble: PanelContainer
-var _bubble_style: StyleBoxFlat
-var _word: Label
-var _card: PanelContainer
-var _card_style: StyleBoxFlat
-var _card_from: Label
-var _card_word: Label
-var _plane: PaperPlane
-var _summary_box: PanelContainer
+var _t := 0.0
+var _step := 0
+var _done := false
+var _card: Control
 var _skip: Button
 var _wait: Label
-var _step := 0
+var _blur: ColorRect
 
-const INTRO_TIME := 1.4
-const IMP_SIZE := 120.0
+## 1件の絵の部品
+var _left_prev: AccessoryPreview
+var _right_prev: AccessoryPreview
+var _count: Label
+var _left_name: Label
+var _right_name: Label
+var _arrow: Control
+var _bub_orig: PanelContainer
+var _orig_label: Label
+var _strike: ColorRect
+var _imp: PrankImp
+var _laugh: Label
+var _crayon: Control
+var _crayon_label: Label
+var _bub_got: PanelContainer
+var _got_label: Label
+var _result: Label
+
+const BLUR_SHADER := """
+shader_type canvas_item;
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+void fragment() {
+	vec3 c = textureLod(screen_tex, SCREEN_UV, 4.0).rgb;
+	COLOR = vec4(mix(c, vec3(1.0, 0.97, 0.9), 0.35), 1.0);
+}
+"""
 
 
-## 見せる件と、まとめる件に分ける
+## 見せる件(書き換え全部)。結果(お手つき・見逃し)があればつける
 static func split_items(state: GameState) -> Array:
-	var detail := []
-	var summary := []
+	var items := []
 	var res: Dictionary = state.result
 	for p in state.prank_log:
 		var t := int(p["target"])
@@ -58,80 +70,42 @@ static func split_items(state: GameState) -> Array:
 			outcome = "missed"
 		var it: Dictionary = (p as Dictionary).duplicate()
 		it["outcome"] = outcome
-		if outcome != "":
-			detail.append(it)
-		else:
-			summary.append(it)
-	return [detail, summary]
+		items.append(it)
+	return items
+
+
+## 1件の長さ(秒)
+static func item_time(it: Dictionary) -> float:
+	var steps := 5 if str(it.get("outcome", "")) != "" else 4
+	return GameConfig.PRANK_REVEAL_STEP_TIME * float(steps) + 0.3 + GameConfig.PRANK_REVEAL_NEXT_WAIT
 
 
 ## 全部見たときの長さ(秒。オンラインで、ルールを動かす人が待つ時間の目安)
 static func total_time_for(state: GameState) -> float:
-	var parts := split_items(state)
-	var t := INTRO_TIME + GameConfig.PRANK_REVEAL_ITEM_TIME * (parts[0] as Array).size()
-	if not (parts[1] as Array).is_empty():
-		t += GameConfig.PRANK_REVEAL_SUMMARY_TIME
+	var t := 0.0
+	for it in split_items(state):
+		t += item_time(it)
 	return t
 
 
-func setup(state: GameState, view: WorldView, hud: Hud) -> void:
+func setup(state: GameState, view: WorldView, _hud: Hud) -> void:
 	_state = state
 	_view = view
-	_hud = hud
 	layer = 3
-	var parts := split_items(state)
-	_detail = parts[0]
-	_summary = parts[1]
-	var vp := _vp()
-	# 上のまん中の大きな文字(「〇〇の画面では…」など)
-	_title = _big_label("", 40)
-	_title.anchor_left = 0.0
-	_title.anchor_right = 1.0
-	_title.offset_top = 22
-	_title.offset_bottom = 82
-	add_child(_title)
-	_imp = PrankImp.new()
-	_imp.size = Vector2(IMP_SIZE, IMP_SIZE)
-	add_child(_imp)
-	_imp.position = Vector2(vp.x + 40.0, vp.y * 0.2)
-	_laugh = _big_label(tr("にしし"), 40)
-	_laugh.add_theme_color_override("font_color", Color("FF6B9A"))
-	_laugh.visible = false
-	add_child(_laugh)
-	# 受け取った人の頭の上の吹き出し(送った人の画面で見えていたもの)
-	_bubble_style = UiStyle.box(Color.WHITE, true, 20, 5)
-	_bubble_style.content_margin_left = 22
-	_bubble_style.content_margin_right = 22
-	_bubble_style.content_margin_top = 8
-	_bubble_style.content_margin_bottom = 10
-	_bubble = PanelContainer.new()
-	_bubble.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_bubble.add_theme_stylebox_override("panel", _bubble_style)
-	_bubble.visible = false
-	add_child(_bubble)
-	_word = UiStyle.label("", GameConfig.PRANK_REVEAL_FONT, GameConfig.COLOR_INK)
-	_word.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	# (消している・書いている途中も、吹き出しの大きさは変えない)
-	_word.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
-	_bubble.add_child(_word)
-	# 受け取った人の画面に届いたカード
-	_card_style = UiStyle.box(Color.WHITE, true, 18, 6)
-	_card_style.content_margin_left = 20
-	_card_style.content_margin_right = 20
-	_card_style.content_margin_top = 4
-	_card_style.content_margin_bottom = 8
-	_card = PanelContainer.new()
-	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_card.add_theme_stylebox_override("panel", _card_style)
-	_card.visible = false
-	add_child(_card)
-	var cbox := VBoxContainer.new()
-	cbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_card.add_child(cbox)
-	_card_from = UiStyle.label("", 22, GameConfig.COLOR_INK)
-	cbox.add_child(_card_from)
-	_card_word = UiStyle.label("", GameConfig.PRANK_REVEAL_FONT, GameConfig.COLOR_INK)
-	cbox.add_child(_card_word)
+	_items = split_items(state)
+	# うしろ: その舞台をぼかしたもの(キャラは隠す)
+	if _view:
+		_view.set_people_hidden(true)
+	_blur = ColorRect.new()
+	_blur.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_blur.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = BLUR_SHADER
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	_blur.material = mat
+	add_child(_blur)
+	_build_card()
 	_skip = Button.new()
 	_skip.text = tr("スキップ ▶▶")
 	_skip.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -145,25 +119,23 @@ func setup(state: GameState, view: WorldView, hud: Hud) -> void:
 	_skip.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_skip.offset_right = -UiStyle.SAFE
 	_skip.offset_bottom = -UiStyle.SAFE
-	_wait = _big_label(tr("みんなを待っています…"), 26)
+	_wait = _big_label(tr("みんなを待っています…"), 26, GameConfig.COLOR_INK)
 	_wait.anchor_left = 0.0
 	_wait.anchor_right = 1.0
-	_wait.anchor_top = 1.0
-	_wait.anchor_bottom = 1.0
-	_wait.offset_top = -70
-	_wait.offset_bottom = -30
+	_wait.anchor_top = 0.5
+	_wait.anchor_bottom = 0.5
+	_wait.offset_top = -20
+	_wait.offset_bottom = 20
 	_wait.visible = false
 	add_child(_wait)
-	if _hud:
-		_hud.show_banner(tr("いたずらっ子のしわざ!"), Color("E5483B"), INTRO_TIME, 84)
-	AudioDirector.sfx("prank_laugh", -4.0)
+	_next_item()
 
 
-func _big_label(text: String, size: int) -> Label:
-	var l := UiStyle.label(text, size, GameConfig.COLOR_INK)
+func _big_label(text: String, size: int, color: Color) -> Label:
+	var l := UiStyle.label(text, size, color)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.add_theme_color_override("font_outline_color", Color.WHITE)
-	l.add_theme_constant_override("outline_size", 12)
+	l.add_theme_constant_override("outline_size", 10)
 	return l
 
 
@@ -171,214 +143,257 @@ func _vp() -> Vector2:
 	return get_viewport().get_visible_rect().size if get_viewport() else Vector2(1280, 720)
 
 
-func is_running() -> bool:
-	return _phase != "done"
+func _bubble(font_size: int) -> Array:
+	var st := UiStyle.box(Color.WHITE, true, 20, 5)
+	st.content_margin_left = 20
+	st.content_margin_right = 20
+	st.content_margin_top = 6
+	st.content_margin_bottom = 8
+	var p := PanelContainer.new()
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_theme_stylebox_override("panel", st)
+	var l := UiStyle.label("", font_size, GameConfig.COLOR_INK)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	p.add_child(l)
+	return [p, l, st]
+
+
+## 1件の絵の部品を作る(1回だけ。件ごとに中身を入れかえる)
+func _build_card() -> void:
+	var vp := _vp()
+	_card = Control.new()
+	_card.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_card)
+	var title := _big_label(tr("いたずらっ子のしわざ!"), 52, Color("E5483B"))
+	title.position = Vector2(0, 18)
+	title.size = Vector2(vp.x, 70)
+	_card.add_child(title)
+	_count = _big_label("", 30, GameConfig.COLOR_INK)
+	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_count.position = Vector2(vp.x - UiStyle.SAFE - 160, 30)
+	_count.size = Vector2(160, 44)
+	_card.add_child(_count)
+	# 左右のキャラ(試合のキャラの色・小物で)
+	var cw := 270.0
+	var ch := 383.0
+	var cy := vp.y * 0.5 - ch * 0.5 + 34.0
+	_left_prev = AccessoryPreview.new()
+	_left_prev.position = Vector2(vp.x * 0.2 - cw * 0.5, cy)
+	_left_prev.size = Vector2(cw, ch)
+	_card.add_child(_left_prev)
+	_right_prev = AccessoryPreview.new()
+	_right_prev.position = Vector2(vp.x * 0.8 - cw * 0.5, cy)
+	_right_prev.size = Vector2(cw, ch)
+	_card.add_child(_right_prev)
+	_left_name = _big_label("", 30, GameConfig.COLOR_INK)
+	_left_name.position = Vector2(vp.x * 0.2 - 200, cy + ch + 4)
+	_left_name.size = Vector2(400, 44)
+	_card.add_child(_left_name)
+	_right_name = _big_label("", 30, GameConfig.COLOR_INK)
+	_right_name.position = Vector2(vp.x * 0.8 - 200, cy + ch + 4)
+	_right_name.size = Vector2(400, 44)
+	_card.add_child(_right_name)
+	# 左から右への矢印
+	_arrow = Control.new()
+	_arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_arrow.position = Vector2(vp.x * 0.33, cy + ch * 0.45)
+	_arrow.size = Vector2(vp.x * 0.34, 40)
+	_arrow.draw.connect(_draw_arrow)
+	_card.add_child(_arrow)
+	# 1. 送った言葉の吹き出し(左の人の上)と、3. 赤い線
+	var b := _bubble(36)
+	_bub_orig = b[0]
+	_orig_label = b[1]
+	_card.add_child(_bub_orig)
+	_strike = ColorRect.new()
+	_strike.color = Color("E5483B")
+	_strike.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card.add_child(_strike)
+	# 2. いたずらっ子(イベントのいたずらっ子と同じ見た目)と「にしし」
+	_imp = PrankImp.new()
+	_imp.size = Vector2(120, 120)
+	_card.add_child(_imp)
+	_laugh = _big_label(tr("にしし"), 34, Color("FF6B9A"))
+	_card.add_child(_laugh)
+	# 3. クレヨンで書いた吹き出し(矢印の下)と「書きかえ!」
+	_crayon = Control.new()
+	_crayon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_crayon.draw.connect(_draw_crayon)
+	_card.add_child(_crayon)
+	_crayon_label = UiStyle.label("", 36, GameConfig.COLOR_INK)
+	_crayon_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var chalk := FontVariation.new()
+	chalk.base_font = HudFont.get_chalk_font()
+	chalk.fallbacks = [HudFont.get_font()]
+	_crayon_label.add_theme_font_override("font", chalk)
+	_crayon.add_child(_crayon_label)
+	var tag := UiStyle.pill(tr("書きかえ!"), 22)
+	UiStyle.set_bg(tag.get_theme_stylebox("panel") as StyleBoxFlat, Color("E5483B"))
+	(tag.get_child(0) as Label).add_theme_color_override("font_color", Color.WHITE)
+	tag.name = "Tag"
+	_crayon.add_child(tag)
+	# 4. 届いた言葉(右の人の上)
+	var g := _bubble(36)
+	_bub_got = g[0]
+	_got_label = g[1]
+	_card.add_child(_bub_got)
+	# 5. 結果
+	_result = _big_label("", 40, Color("E5483B"))
+	_result.position = Vector2(0, vp.y - 70)
+	_result.size = Vector2(vp.x, 56)
+	_card.add_child(_result)
+
+
+func _draw_arrow() -> void:
+	var s := _arrow.size
+	var ink := GameConfig.COLOR_INK
+	var y := s.y * 0.5
+	_arrow.draw_line(Vector2(0, y), Vector2(s.x - 26, y), ink, 10.0, true)
+	_arrow.draw_colored_polygon(PackedVector2Array([Vector2(s.x, y), Vector2(s.x - 34, y - 22), Vector2(s.x - 34, y + 22)]), ink)
+
+
+## クレヨンの吹き出し: 少しがたがたした太い線(手で書いたように)
+func _draw_crayon() -> void:
+	var s := _crayon.size
+	if s.x < 4.0:
+		return
+	var pts := PackedVector2Array()
+	var n := 28
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	for i in n:
+		var a := TAU * float(i) / float(n)
+		var r := Vector2(s.x * 0.5, s.y * 0.5) * (1.0 + rng.randf_range(-0.04, 0.04))
+		pts.append(s * 0.5 + Vector2(cos(a) * r.x, sin(a) * r.y))
+	_crayon.draw_colored_polygon(pts, Color("FFF6D8"))
+	pts.append(pts[0])
+	_crayon.draw_polyline(pts, Color("F08A24"), 6.0, true)
 
 
 func _name(id: int) -> String:
-	return HeadOverlay.evidence_name(_state, id)
+	var a := _state.get_actor(id)
+	var n := Locale.actor_name(a.display_name) if a else "?"
+	if id == _state.local_player_id:
+		n += tr("(あなた)")
+	return n
 
 
-func _process(delta: float) -> void:
-	if _phase == "done":
-		return
-	_t += delta
-	var vp := _vp()
-	match _phase:
-		"intro":
-			var k := clampf(_t / 0.45, 0.0, 1.0)
-			var goal := Vector2(vp.x * 0.5 - IMP_SIZE * 0.5, vp.y * 0.3)
-			_imp.position = Vector2(vp.x + 40.0, vp.y * 0.15).lerp(goal, 1.0 - pow(1.0 - k, 3.0))
-			_imp.grin = 1.0 + 0.3 * absf(sin(_t * 12.0))
-			_laugh.visible = _t > 0.4
-			_laugh.reset_size()
-			_laugh.position = _imp.position + Vector2(IMP_SIZE * 0.9, IMP_SIZE * 0.2 + sin(_t * 14.0) * 4.0)
-			if _t >= INTRO_TIME:
-				_laugh.visible = false
-				_next_item()
-		"item":
-			_item_t += delta
-			_run_item(vp, delta)
-			if _item_t >= GameConfig.PRANK_REVEAL_ITEM_TIME:
-				_next_item()
-		"summary":
-			_imp.position = _imp.position.lerp(Vector2(vp.x + 200.0, -200.0), delta * 3.0)
-			if _t >= GameConfig.PRANK_REVEAL_SUMMARY_TIME:
-				_finish()
+func _show_word(bubble: PanelContainer, label: Label, style: StyleBoxFlat, sender: int, kind: String) -> void:
+	label.text = HeadOverlay.stamp_text(_state, sender, kind)
+	label.add_theme_color_override("font_color", HeadOverlay.kind_color(kind))
+	style.border_color = HeadOverlay.kind_color(kind)
+	bubble.reset_size()
+
+
+func _pop(c: Control) -> void:
+	c.visible = true
+	c.pivot_offset = c.size * 0.5
+	c.scale = Vector2(0.3, 0.3)
+	var tw := c.create_tween()
+	tw.tween_property(c, "scale", Vector2(1.1, 1.1), 0.12)
+	tw.tween_property(c, "scale", Vector2.ONE, 0.08)
 
 
 func _next_item() -> void:
 	_idx += 1
-	_bubble.visible = false
-	_card.visible = false
-	if _plane and is_instance_valid(_plane):
-		_plane.queue_free()
-	_plane = null
-	if _idx >= _detail.size():
-		_view.set_vote_eye(-1)
-		_title.text = ""
-		if _summary.is_empty():
-			_finish()
-		else:
-			_show_summary()
+	if _idx >= _items.size():
+		_finish()
 		return
-	_phase = "item"
-	_item_t = 0.0
+	_t = 0.0
 	_step = 0
-	var it: Dictionary = _detail[_idx]
+	var it: Dictionary = _items[_idx]
 	var sid := int(it["sender"])
 	var tid := int(it["target"])
-	_title.text = tr("%sの画面では…") % _name(sid)
-	_view.set_vote_eye(sid, tid)
-	_imp.tool = ""
-	_imp.position = Vector2(_vp().x + 40.0, _vp().y * 0.1)
+	var vp := _vp()
+	_count.text = "%d / %d" % [_idx + 1, _items.size()]
+	for pair in [[_left_prev, sid], [_right_prev, tid]]:
+		var a := _state.get_actor(int(pair[1]))
+		var pv: AccessoryPreview = pair[0]
+		pv.rebuild(a.color if a else Color.WHITE, a.accessories if a else {})
+		pv.set_active(true)
+	_left_name.text = tr("%s が送った") % _name(sid)
+	_right_name.text = tr("%s に届いた") % _name(tid)
+	for c in [_bub_orig, _strike, _imp, _laugh, _crayon, _bub_got]:
+		(c as CanvasItem).visible = false
+	_result.text = ""
+	# 吹き出しの中身と場所(左右の人の上・矢印の上下)
+	_show_word(_bub_orig, _orig_label, _bub_orig.get_theme_stylebox("panel") as StyleBoxFlat, sid, str(it["orig"]))
+	_show_word(_bub_got, _got_label, _bub_got.get_theme_stylebox("panel") as StyleBoxFlat, sid, str(it["flipped"]))
+	var top := _left_prev.position.y - 8.0
+	_bub_orig.position = Vector2(vp.x * 0.2 - _bub_orig.size.x * 0.5, top - _bub_orig.size.y)
+	_bub_got.position = Vector2(vp.x * 0.8 - _bub_got.size.x * 0.5, top - _bub_got.size.y)
+	_crayon_label.text = HeadOverlay.stamp_text(_state, sid, str(it["flipped"]))
+	_crayon_label.add_theme_color_override("font_color", HeadOverlay.kind_color(str(it["flipped"])))
+	_crayon_label.reset_size()
+	var csz := _crayon_label.size + Vector2(56, 30)
+	_crayon.size = csz
+	_crayon.position = Vector2(vp.x * 0.5 - csz.x * 0.5, _arrow.position.y + 52.0)
+	_crayon_label.position = (csz - _crayon_label.size) * 0.5
+	var tag: Control = _crayon.get_node("Tag")
+	tag.reset_size()
+	tag.position = Vector2(csz.x * 0.5 - tag.size.x * 0.5, csz.y - 4.0)
+	_crayon.rotation = -0.05
+	_crayon.queue_redraw()
+	_imp.position = Vector2(vp.x * 0.5 - 60, _arrow.position.y - 132.0)
+	_laugh.reset_size()
+	_laugh.position = _imp.position + Vector2(118, 26)
 
 
-## 1件: 送った人の目線 → 吹き出しの書き換え → 受け取った人の目線 → 紙飛行機 → 結果
-func _run_item(vp: Vector2, delta: float) -> void:
-	var it: Dictionary = _detail[_idx]
-	var sid := int(it["sender"])
-	var tid := int(it["target"])
-	var k := _item_t / GameConfig.PRANK_REVEAL_ITEM_TIME
-	var orig := str(it["orig"])
-	var flipped := str(it["flipped"])
-	var cam := get_viewport().get_camera_3d()
-	if k < 0.6:
-		# 送った人の目線: 受け取った人の頭の上に吹き出し
-		if _step == 0 and k >= 0.08:
-			_step = 1
-			_word.text = "%s:%s" % [tr("あなた"), HeadOverlay.stamp_text(_state, sid, orig)]
-			_word.visible_ratio = 1.0
-			_word.add_theme_color_override("font_color", HeadOverlay.kind_color(orig))
-			_bubble_style.border_color = HeadOverlay.kind_color(orig)
-			_bubble.visible = true
-			_bubble.reset_size()
+func _process(delta: float) -> void:
+	if _done or _idx >= _items.size():
+		return
+	_t += delta
+	var it: Dictionary = _items[_idx]
+	var stp := GameConfig.PRANK_REVEAL_STEP_TIME
+	var want := int(floor((_t - 0.3) / stp)) + 1 if _t >= 0.3 else 0
+	while _step < want and _step < 5:
+		_step += 1
+		_run_step(_step, it)
+	if _imp.visible:
+		_imp.grin = 1.0 + 0.3 * absf(sin(_t * 12.0))
+	if _t >= item_time(it):
+		_next_item()
+
+
+func _run_step(n: int, it: Dictionary) -> void:
+	match n:
+		1:
+			_pop(_bub_orig)
 			AudioDirector.sfx("vote_pon", -6.0)
-		var head := vp * Vector2(0.5, 0.35)
-		if cam:
-			var p := _view.actor_point(tid, 1.65)
-			if not cam.is_position_behind(p):
-				head = cam.unproject_position(p)
-		var bs := _bubble.size
-		var bp := Vector2(clampf(head.x - bs.x * 0.5, UiStyle.SAFE, vp.x - bs.x - UiStyle.SAFE),
-				clampf(head.y - bs.y - 10.0, 96.0, vp.y * 0.6))
-		_bubble.position = bp
-		var spot := bp + Vector2(bs.x - IMP_SIZE * 0.3, -IMP_SIZE * 0.8)
-		if k < 0.28:
-			_imp.position = _imp.position.lerp(spot, minf(delta * 8.0, 1.0))
-		elif k < 0.43:
-			_imp.tool = "eraser"
-			if _step == 1:
-				_step = 2
-				AudioDirector.sfx("prank_erase", -4.0)
-			var e := (k - 0.28) / 0.15
-			_word.visible_ratio = 1.0 - e
-			_imp.position = Vector2(bp.x + bs.x * (0.1 + 0.8 * e) - IMP_SIZE * 0.5, spot.y + sin(_item_t * 40.0) * 3.0)
-		else:
+		2:
+			_pop(_imp)
+			_laugh.visible = true
+			AudioDirector.sfx("prank_laugh", -4.0)
+		3:
+			# 送った言葉に赤い線(読めるまま)。矢印の下に、クレヨンの書きかえ
+			var r := _orig_label.get_global_rect()
+			_strike.position = Vector2(r.position.x - 6.0, r.get_center().y - 3.0)
+			_strike.size = Vector2(r.size.x + 12.0, 6.0)
+			_strike.visible = true
 			_imp.tool = "crayon"
-			if _step == 2:
-				_step = 3
-				_word.text = "%s:%s" % [tr("あなた"), HeadOverlay.stamp_text(_state, sid, flipped)]
-				_word.add_theme_color_override("font_color", HeadOverlay.kind_color(flipped))
-				_bubble_style.border_color = HeadOverlay.kind_color(flipped)
-				_bubble.reset_size()
-				AudioDirector.sfx("prank_write", -4.0)
-			var w := clampf((k - 0.43) / 0.14, 0.0, 1.0)
-			_word.visible_ratio = w
-			_imp.position = Vector2(bp.x + bs.x * (0.1 + 0.8 * w) - IMP_SIZE * 0.5, spot.y)
-	else:
-		# 受け取った人の目線: 紙飛行機で、書き換えた言葉が届く
-		if _step < 4:
-			_step = 4
-			_bubble.visible = false
+			_pop(_crayon)
+			AudioDirector.sfx("prank_write", -4.0)
+		4:
 			_imp.tool = ""
-			_title.text = tr("%sには、こう届いた!") % _name(tid)
-			_view.set_vote_eye(tid, -1)
-			_plane = PaperPlane.new()
-			_plane.color = _actor_color(sid)
-			add_child(_plane)
-			_card_from.text = tr("%sから") % _name(sid)
-			_card_word.text = HeadOverlay.stamp_text(_state, sid, flipped)
-			_card_word.add_theme_color_override("font_color", HeadOverlay.kind_color(flipped))
-			_card_style.border_color = _actor_color(sid)
-			_card.reset_size()
-		_imp.position = _imp.position.lerp(Vector2(vp.x + 200.0, -200.0), minf(delta * 4.0, 1.0))
-		var center := Vector2(vp.x * 0.5, vp.y * 0.62)
-		var fly := clampf((k - 0.6) / 0.12, 0.0, 1.0)
-		if _plane and is_instance_valid(_plane):
-			var from := Vector2(vp.x * 0.5, vp.y * 0.2)
-			if cam:
-				var sp3 := _view.actor_point(sid, 1.5)
-				if not cam.is_position_behind(sp3):
-					from = cam.unproject_position(sp3)
-			var p2 := from.lerp(center, fly) + Vector2(0, -80.0 * sin(fly * PI))
-			if (p2 - _plane.position).length() > 0.5:
-				_plane.rotation = (p2 - _plane.position).angle()
-			_plane.position = p2
-			if fly >= 1.0:
-				_plane.queue_free()
-				_plane = null
-				_card.visible = true
-				_card.pivot_offset = _card.size * 0.5
-				_card.scale = Vector2(0.3, 0.3)
-				_card.create_tween().tween_property(_card, "scale", Vector2(1.2, 1.2), 0.15)
-				AudioDirector.sfx("vote_pon", -4.0, 1.15)
-		_card.position = center - _card.size * 0.5
-		# 結果
-		if _step == 4 and k >= 0.82:
-			_step = 5
-			var res := ""
+			_pop(_bub_got)
+			AudioDirector.sfx("vote_pon", -4.0, 1.15)
+		5:
+			var tid := int(it["target"])
 			match str(it["outcome"]):
 				"otetsuki":
-					res = tr("%sはお手つき!") % _name(tid)
+					_result.text = tr("%sはお手つき!") % _name(tid)
 				"missed":
-					res = tr("%sは落とされたのに気づかなかった!") % _name(tid)
-			if res != "":
-				_title.text = res
+					_result.text = tr("%sは落とされたのに気づかなかった!") % _name(tid)
+			if _result.text != "":
+				_pop(_result)
 				AudioDirector.sfx("gaan", -8.0)
-
-
-func _actor_color(id: int) -> Color:
-	var a := _state.get_actor(id)
-	return a.color if a else Color.WHITE
-
-
-## ほかの書き換えは、1行ずつまとめて
-func _show_summary() -> void:
-	_phase = "summary"
-	_t = 0.0
-	_summary_box = PanelContainer.new()
-	var st := UiStyle.box(GameConfig.COLOR_PAPER, true, 22, 4)
-	st.set_content_margin_all(22)
-	_summary_box.add_theme_stylebox_override("panel", st)
-	_summary_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_summary_box)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 8)
-	_summary_box.add_child(col)
-	var head := UiStyle.label(tr("いたずらっ子のしわざ") if _detail.is_empty() else tr("ほかにも書き換えられていた!"), 30, Color("E5483B"))
-	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(head)
-	for it in _summary:
-		var sid := int(it["sender"])
-		var line := tr("%sの『%s』→『%s』") % [_name(sid), HeadOverlay.stamp_text(_state, sid, str(it["orig"])),
-				HeadOverlay.stamp_text(_state, sid, str(it["flipped"]))]
-		col.add_child(UiStyle.label(line, 26, GameConfig.COLOR_INK))
-	_summary_box.reset_size()
-	var vp := _vp()
-	_summary_box.position = (vp - _summary_box.size) * 0.5
 
 
 ## タップ: 次の件へ
 func advance() -> void:
-	match _phase:
-		"intro":
-			_laugh.visible = false
-			_next_item()
-		"item":
-			_next_item()
-		"summary":
-			_finish()
+	if not _done:
+		_next_item()
 
 
 ## スキップ: 全部とばす(自分の画面だけ)
@@ -386,8 +401,12 @@ func skip() -> void:
 	_finish()
 
 
+func is_running() -> bool:
+	return not _done
+
+
 func _input(event: InputEvent) -> void:
-	if _phase == "done":
+	if _done:
 		return
 	var tap: bool = (event is InputEventScreenTouch and event.pressed) \
 			or (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT)
@@ -402,17 +421,13 @@ func _input(event: InputEvent) -> void:
 
 
 func _finish() -> void:
-	if _phase == "done":
+	if _done:
 		return
-	_phase = "done"
-	if _view and is_instance_valid(_view):
-		_view.set_vote_eye(-1)
-	for c in [_title, _imp, _laugh, _bubble, _card, _skip]:
-		(c as CanvasItem).visible = false
-	if _summary_box:
-		_summary_box.visible = false
-	if _plane and is_instance_valid(_plane):
-		_plane.queue_free()
+	_done = true
+	_card.visible = false
+	_skip.visible = false
+	_left_prev.set_active(false)
+	_right_prev.set_active(false)
 	finished.emit()
 
 
@@ -423,4 +438,4 @@ func show_waiting() -> void:
 
 func _exit_tree() -> void:
 	if _view and is_instance_valid(_view):
-		_view.set_vote_eye(-1)
+		_view.set_people_hidden(false)

@@ -485,9 +485,9 @@ const PRANK_BOT_FIX_CHANCE := 0.5
 const PRANK_BOT_FIX_DELAY := 1.6
 const PRANK_BOT_TRUST_MULT := 0.75
 ## いたずらっ子のネタばらし(投票の結果のあと「次へ」で): 書き換え1つあたりの秒数・吹き出しの文字の大きさ
-const PRANK_REVEAL_ITEM_TIME := 3.0
-## ネタばらしの最後の、ほかの書き換えのまとめを出す秒数
-const PRANK_REVEAL_SUMMARY_TIME := 3.0
+## ネタばらしの1枚の絵: 部品を1つずつ出す間かく(秒)と、1件出きってから次の件へ進むまでの秒数
+const PRANK_REVEAL_STEP_TIME := 0.6
+const PRANK_REVEAL_NEXT_WAIT := 1.0
 const PRANK_REVEAL_FONT := 48
 
 # --- 蜃気楼!(海辺だけ): 本物が見えるのは少しの人だけ。ほかの全員には、同じ場所にニセの落とし物が見える ---

@@ -1090,6 +1090,13 @@ func _update_prank_reveal() -> void:
 		return
 	if _prank_reveal != null:
 		return
+	# (投票の結果の矢印・「+1」「手下!」などは全部消してから)
+	if _reveal and is_instance_valid(_reveal):
+		_reveal.queue_free()
+	_reveal = null
+	hud.set_vote_ui(false)
+	hud.set_next_ui(false, false)
+	hud.set_caption("")
 	_prank_reveal = PrankReveal.new()
 	add_child(_prank_reveal)
 	_prank_reveal.setup(state, view, hud)

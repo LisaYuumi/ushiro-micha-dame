@@ -409,6 +409,8 @@ func sync(state: GameState, delta: float) -> void:
 	_update_oni_shadow(state)
 	_update_heart(state, delta)
 	_update_lobby_view(state, delta)
+	if _people_hidden:
+		set_people_hidden(true)
 	_update_milk_ring(state, delta)
 	_clock += delta
 
@@ -3135,6 +3137,24 @@ func _update_mirage(state: GameState, delta: float) -> void:
 			_mirage_oni_faded = false
 			oni.rotation.z = 0.0
 			_set_transparency(oni, 0.0)
+
+
+## いたずらっ子のネタばらしの間: うしろの教室だけ見せる(キャラ・落とし物・先生を隠す)
+var _people_hidden := false
+
+
+func set_people_hidden(on: bool) -> void:
+	_people_hidden = on
+	for id in _actor_nodes:
+		var n := _actor_nodes[id] as Node3D
+		if n and is_instance_valid(n):
+			n.visible = not on
+	if _handkerchief and is_instance_valid(_handkerchief):
+		_handkerchief.visible = not on
+	if _teacher and is_instance_valid(_teacher):
+		_teacher.visible = not on and _t_state != ""
+	if _overlay:
+		_overlay.visible = not on
 
 
 ## 透けて見せる(toon の塗りを、網目のように点を抜く塗りに取りかえる。t = 0 で元にもどす)
