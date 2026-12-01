@@ -1343,8 +1343,48 @@ func _test_events() -> void:
 	var a := s.get_actor_at_seat(1)
 	var b := s.get_actor_at_seat(3)
 	_check(s.stamp_block_reason(a.id, b.id) == "teacher", "イベント: 先生の見回り中は言葉を送れない")
-	s.tick(GameConfig.TEACHER_TIME + 0.1)
-	_check(s.stamp_block_reason(a.id, b.id) != "teacher", "イベント: 見回りが終わると、また送れる")
+	_check(not s.teacher_blocks(s.oni_id), "イベント: 先生の見回り中も、鬼は送れる")
+	_check(s._teacher_breaks.size() >= GameConfig.TEACHER_BREAKS_MIN and s._teacher_breaks.size() <= GameConfig.TEACHER_BREAKS_MAX,
+			"イベント: 先生のよそ見は %d〜%d 回" % [GameConfig.TEACHER_BREAKS_MIN, GameConfig.TEACHER_BREAKS_MAX])
+	# よそ見の間だけ送れる
+	s.oni_angle = float(s._teacher_breaks[0]) + 0.001
+	s._tick_teacher(0.0)
+	_check(s.teacher_writing() and s.stamp_block_reason(a.id, b.id) != "teacher" and _has(s.take_events(), "teacher_write"),
+			"イベント: 先生がよそ見(出席簿を書く)している間は送れる")
+	s._tick_teacher(GameConfig.TEACHER_BREAK_TIME + 0.01)
+	_check(not s.teacher_writing() and s.stamp_block_reason(a.id, b.id) == "teacher", "イベント: よそ見が終わると、また送れない")
+	# 鬼が半周したら終わり
+	s.oni_angle = s._teacher_end_angle + 0.01
+	s._teacher_breaks = []
+	s._tick_teacher(0.0)
+	_check(not s.teacher_on and s.stamp_block_reason(a.id, b.id) != "teacher" and _has(s.take_events(), "teacher_end"),
+			"イベント: 鬼が半周したら見回りが終わって、また送れる")
+	# ボット: 見られている間は送らず、よそ見が始まったら待っていた言葉を送る
+	var s2 := GameState.new()
+	s2.start_match(5)
+	s2.phase = GameState.Phase.WALKING
+	var bots := BotBrain.new()
+	bots.reset(7)
+	for i in s2.seat_pass_age.size():
+		s2.seat_pass_age[i] = 0.5
+	s2._start_teacher()
+	s2._teacher_breaks = []
+	var sent_watch := 0
+	for i in 40:
+		bots.update(s2, 0.1)
+		for e in s2.take_events():
+			if e["type"] == "stamp" and s2.get_actor(int(e["sender"])).role != GameState.Role.ONI:
+				sent_watch += 1
+		for k in s2.seat_pass_age.size():
+			s2.seat_pass_age[k] = 0.5
+	s2.teacher_write_left = GameConfig.TEACHER_BREAK_TIME
+	var sent_break := 0
+	for i in 14:
+		bots.update(s2, 0.1)
+		for e in s2.take_events():
+			if e["type"] == "stamp":
+				sent_break += 1
+	_check(sent_watch == 0 and sent_break >= 1, "イベント: ボットは先生が見ている間は送らず、よそ見で送る(%d / %d)" % [sent_watch, sent_break])
 	# チャイム: 鬼が少し速い
 	var oni := s.get_actor(s.oni_id)
 	var v0 := s._oni_walk_speed(oni)

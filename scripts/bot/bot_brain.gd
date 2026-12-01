@@ -14,6 +14,9 @@ var _look_left := {}
 var _banana_left := {}
 ## 振り向いてよくなる前に届いたスタンプを、あとで考え直す人(id -> true)
 var _stamp_pending := {}
+## 先生の見回り: 見られていて送るのを待っているボット(id -> true)と、よそ見が始まってから送るまでの残り秒
+var _teacher_wait := {}
+var _teacher_delay := {}
 ## 走るボットが、その障害物をよけるか(「走る人の id|障害物の id」 -> true/false。気づかずにぶつかることがある)
 var _dodge := {}
 ## ボットが投票するまでの残り時間(id -> 秒)
@@ -28,6 +31,8 @@ func reset(seed_value: int = -1) -> void:
 	_look_left.clear()
 	_banana_left.clear()
 	_stamp_pending.clear()
+	_teacher_wait.clear()
+	_teacher_delay.clear()
 	_dodge.clear()
 	_vote_left.clear()
 	_shell_checked.clear()
@@ -207,6 +212,22 @@ func _update_stamp(state: GameState, a: GameState.Actor, delta: float) -> void:
 	# 突風で砂が舞っている間も、だれの後ろも見えにくいので送らない
 	if state.gust_left > 0.0:
 		return
+	# 先生の見回り: 見られている間は送らずに待つ。よそ見が始まったら、少しずつずらして待っていた言葉を送る
+	if state.teacher_blocks(a.id):
+		_teacher_wait[a.id] = true
+		_teacher_delay.erase(a.id)
+		return
+	var waited := false
+	if _teacher_wait.has(a.id) and state.teacher_writing():
+		if not _teacher_delay.has(a.id):
+			_teacher_delay[a.id] = rng.randf_range(0.05, GameConfig.BOT_TEACHER_BREAK_DELAY_MAX)
+		_teacher_delay[a.id] -= delta
+		if _teacher_delay[a.id] > 0.0:
+			return
+		_teacher_wait.erase(a.id)
+		_teacher_delay.erase(a.id)
+		_stamp_left[a.id] = 0.0
+		waited = true
 	var is_oni := a.role == GameState.Role.ONI
 	if not _stamp_left.has(a.id):
 		if is_oni:
@@ -225,7 +246,8 @@ func _update_stamp(state: GameState, a: GameState.Actor, delta: float) -> void:
 	for t in state.actors:
 		if t.role != GameState.Role.SEATED or state.stamp_block_reason(a.id, t.id) != "":
 			continue
-		if state.seat_pass_age[t.seat_index] > GameConfig.BOT_STAMP_RECENT_PASS:
+		# (先生に待たされていたときは、少し前に鬼が通った人にも送る)
+		if state.seat_pass_age[t.seat_index] > GameConfig.BOT_STAMP_RECENT_PASS * (4.0 if waited else 1.0):
 			continue
 		var n: int = state.active_stamps.get(t.id, []).size()
 		if n < fewest:

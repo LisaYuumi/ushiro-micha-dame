@@ -501,8 +501,19 @@ const MIRAGE_LAPS := 1.0
 ## 終わったときに、ニセがすっと薄くなる秒数/始まったときに画面のふちがゆらゆらする秒数
 const MIRAGE_FADE := 0.7
 const MIRAGE_SHIMMER := 1.0
-## 先生の見回り: だれも言葉を送れない時間(秒)
-const TEACHER_TIME := 6.0
+## 先生の見回り: 鬼が何周するあいだ見回るか(0.5 = 半周)。この間は、鬼のほかはだれも言葉を送れない
+const TEACHER_PATROL_LAPS := 0.5
+## 先生のよそ見(出席簿に何か書く): 1回の秒数・見回りの間に何回(最小〜最大。ランダム)。よそ見の間だけ、みんな言葉を送れる
+const TEACHER_BREAK_TIME := 1.5
+const TEACHER_BREAKS_MIN := 2
+const TEACHER_BREAKS_MAX := 3
+## (見た目)先生が歩く速さ(m/秒)・見回すときに向きを変える速さ(ラジアン/秒)・大きさ・見回り中の透けぐあい(向こうの席が隠れないように)
+const TEACHER_WALK_SPEED := 2.6
+const TEACHER_TURN_SPEED := 0.55
+const TEACHER_SCALE := 1.06
+const TEACHER_SEE_THROUGH := 0.45
+## ボット: よそ見が始まったら、待っていた言葉を送るまでの時間(秒。全員が同時にならないように、この中でばらばらに)
+const BOT_TEACHER_BREAK_DELAY_MAX := 0.9
 ## 突風: 砂でみんなの画面が見えにくい時間(秒)と、見えにくさ(0〜1)
 const GUST_TIME := 5.0
 const GUST_ALPHA := 0.82

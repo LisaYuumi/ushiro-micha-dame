@@ -1331,6 +1331,19 @@ func _apply_gesture(delta: float) -> void:
 			dirs = [-up + rt * 0.6, rt * 0.7 + fw * 0.6 + up * 0.2, -up - rt * 0.6, -rt * 0.7 + fw * 0.6 + up * 0.2]
 		"head":
 			dirs = [up * 0.6 + rt * 0.8, up * 0.4 - rt * 0.9, up * 0.6 - rt * 0.8, up * 0.4 + rt * 0.9]
+		"clipboard":
+			# 先生: 右手で出席簿を胸の前に持つ
+			dirs = [fw * 0.45 - up * 0.85 + rt * 0.1, fw * 0.9 + up * 0.2 - rt * 0.35, Vector3.ZERO, Vector3.ZERO]
+		"write":
+			# 先生: 出席簿を少し上げて、左手のえんぴつで書く(手が小さく動く)
+			dirs = [fw * 0.55 - up * 0.7 + rt * 0.1, fw * 0.8 + up * 0.45 - rt * 0.4,
+					fw * 0.55 - up * 0.7 - rt * 0.1, fw * 0.8 + up * 0.35 + rt * (0.35 + 0.08 * sin(_gesture_t * 14.0))]
+		"flashlight":
+			# 夜の先生: 右手の懐中電灯で前を照らす。左手に出席簿
+			dirs = [fw * 0.95 - up * 0.15 + rt * 0.15, fw + up * 0.05, fw * 0.45 - up * 0.85 - rt * 0.1, fw * 0.9 + up * 0.2 + rt * 0.35]
+		"flashlight_write":
+			# 夜の先生のよそ見: 懐中電灯を下に向けて、左手の出席簿を照らす
+			dirs = [fw * 0.6 - up * 0.65 + rt * 0.1, fw * 0.55 - up * 0.75 - rt * 0.35, fw * 0.55 - up * 0.7 - rt * 0.1, fw * 0.8 + up * 0.4 + rt * 0.35]
 		"hug":
 			# 大きな物を前で両腕にかかえる
 			dirs = [fw * 0.7 - up * 0.45 + rt * 0.35, fw * 0.8 - rt * 0.55 + up * 0.1,
@@ -1344,20 +1357,99 @@ func _apply_gesture(delta: float) -> void:
 
 ## 手に持つ小道具(右手の骨についていく。骨の +Y が指先の向き)
 func _show_prop(g: String) -> void:
-	var want := {"peace": "peace", "magnifier": "magnifier", "banana": "banana"}.get(g, "") as String
-	if want != "" and not _props.has(want) and _skel:
-		var hand := _skel.find_bone("DEF-hand.R")
-		if hand >= 0:
-			var node := _build_prop(want)
-			_attach("DEF-hand.R", node, _skel.get_bone_global_rest(hand))
-			_props[want] = node
+	# ジェスチャーごとの小道具: [小道具, 手の骨] の並び
+	var table := {"peace": [["peace", "DEF-hand.R"]], "magnifier": [["magnifier", "DEF-hand.R"]], "banana": [["banana", "DEF-hand.R"]],
+			"clipboard": [["clipboard", "DEF-hand.R"]], "write": [["clipboard", "DEF-hand.R"], ["pencil", "DEF-hand.L"]],
+			"flashlight": [["flashlight", "DEF-hand.R"], ["clipboard_l", "DEF-hand.L"]],
+			"flashlight_write": [["flashlight", "DEF-hand.R"], ["clipboard_l", "DEF-hand.L"]]}
+	var wants: Array = table.get(g, [])
+	var names := []
+	for w in wants:
+		var kind: String = w[0]
+		names.append(kind)
+		if not _props.has(kind) and _skel:
+			var hand := _skel.find_bone(w[1])
+			if hand >= 0:
+				var node := _build_prop(kind)
+				_attach(w[1], node, _skel.get_bone_global_rest(hand))
+				_props[kind] = node
 	for k in _props:
-		(_props[k] as Node3D).visible = k == want
+		(_props[k] as Node3D).visible = k in names
 
 
 func _build_prop(kind: String) -> Node3D:
 	var root := Node3D.new()
 	match kind:
+		"clipboard", "clipboard_l":
+			# 出席簿: 茶色の板に白い紙、上に銀色のクリップ(手の先から前に立てる)
+			var board := Toon.mesh(_box_mesh(Vector3(0.26, 0.34, 0.02)), Color("8A5A34"), 0.01)
+			board.position = Vector3(0, 0.16, 0.03)
+			root.add_child(board)
+			var paper := Toon.mesh(_box_mesh(Vector3(0.22, 0.28, 0.006)), Color("FBF7EE"), 0.0)
+			paper.position = Vector3(0, 0.15, 0.045)
+			root.add_child(paper)
+			var clip := Toon.mesh(_box_mesh(Vector3(0.1, 0.035, 0.03)), Color("C9CED6"), 0.006)
+			clip.position = Vector3(0, 0.31, 0.04)
+			root.add_child(clip)
+			for i in 3:
+				var line := Toon.mesh(_box_mesh(Vector3(0.16, 0.008, 0.004)), Color("8EA4C8"), 0.0)
+				line.position = Vector3(0, 0.22 - 0.05 * i, 0.05)
+				root.add_child(line)
+		"pencil":
+			var c := CylinderMesh.new()
+			c.top_radius = 0.012
+			c.bottom_radius = 0.012
+			c.height = 0.16
+			var pm := Toon.mesh(c, Color("F2C14E"), 0.006)
+			pm.position = Vector3(0, 0.08, 0)
+			root.add_child(pm)
+		"flashlight":
+			# 懐中電灯: 黒い筒と、先から出る光(手の先の向き = 骨の +Y)
+			var c := CylinderMesh.new()
+			c.top_radius = 0.035
+			c.bottom_radius = 0.028
+			c.height = 0.2
+			var fm := Toon.mesh(c, Color("2F3542"), 0.008)
+			fm.position = Vector3(0, 0.1, 0)
+			root.add_child(fm)
+			var lens := CylinderMesh.new()
+			lens.top_radius = 0.033
+			lens.bottom_radius = 0.033
+			lens.height = 0.01
+			var lm := Toon.mesh(lens, Color("FFF4B0"), 0.0)
+			lm.position = Vector3(0, 0.205, 0)
+			root.add_child(lm)
+			var spot := SpotLight3D.new()
+			spot.light_color = Color("FFF1C2")
+			spot.light_energy = 5.0
+			spot.spot_range = 7.0
+			spot.spot_angle = 22.0
+			spot.shadow_enabled = false
+			# (SpotLight3D は -Z を照らすので、骨の +Y(指先の向き)へ向ける)
+			spot.rotation.x = PI / 2.0
+			spot.position = Vector3(0, 0.21, 0)
+			root.add_child(spot)
+			# 光の筋(うすい黄色の円すい。暗い夜の教室でも、どこを照らしているか分かるように)
+			var cone := CylinderMesh.new()
+			cone.top_radius = 0.04
+			cone.bottom_radius = 0.75
+			cone.height = 2.6
+			cone.radial_segments = 16
+			cone.cap_top = false
+			cone.cap_bottom = false
+			var cm := StandardMaterial3D.new()
+			cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			cm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			cm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			cm.cull_mode = BaseMaterial3D.CULL_DISABLED
+			cm.albedo_color = Color(1.0, 0.92, 0.6, 0.22)
+			var beam := MeshInstance3D.new()
+			beam.mesh = cone
+			beam.material_override = cm
+			beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			beam.position = Vector3(0, 0.21 + 1.3, 0)
+			beam.rotation.x = PI
+			root.add_child(beam)
 		"peace":
 			# ピースの2本の指
 			for side in [-1.0, 1.0]:
@@ -1423,6 +1515,12 @@ func _aim_bone(i: int, dir: Vector3, w: float) -> void:
 	var parent := _skel.get_bone_parent(i)
 	var pg := _skel.get_bone_global_pose(parent).basis if parent >= 0 else Basis()
 	_skel.set_bone_pose_rotation(i, (pg.inverse() * want).get_rotation_quaternion())
+
+
+func _box_mesh(size: Vector3) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = size
+	return b
 
 
 func _ease(t: float) -> float:

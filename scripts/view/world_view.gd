@@ -225,6 +225,7 @@ func build(state: GameState) -> void:
 	_vote_item_top = Vector3.INF
 	_vote_focus = -1
 	_vote_eye = -1
+	_t_state = ""
 	_shake_left = 0.0
 	_obstacle_nodes.clear()
 	_milk_nodes.clear()
@@ -1745,6 +1746,9 @@ func _build_back_wall(wall: Node3D, half: float) -> void:
 ## もう1つの横: ドアと掲示板(貼り紙つき)
 func _build_door_wall(wall: Node3D, half: float) -> void:
 	var z := -half + 0.12
+	# (先生の見回り: 先生はこの入口から入ってきて、ここから出ていく)
+	_door_wall = wall
+	_door_local = Vector3(-4.5, 0.0, z + 0.9)
 	_part(Vector3(1.3, 2.3, 0.08), Vector3(-4.5, 1.15, z), COLOR_WOOD, 0.03, wall)
 	_part(Vector3(0.5, 0.6, 0.06), Vector3(-4.5, 1.65, z + 0.04), COLOR_GLASS, 0.015, wall)
 	_part(Vector3(3.2, 1.3, 0.08), Vector3(1.5, 2.0, z), COLOR_CORK, 0.03, wall)
@@ -3128,6 +3132,18 @@ func _update_mirage(state: GameState, delta: float) -> void:
 			_set_transparency(oni, 0.0)
 
 
+## 透けて見せる(toon の塗りを、網目のように点を抜く塗りに取りかえる。t = 0 で元にもどす)
+func _set_see_through(n: Node, t: float) -> void:
+	for c in n.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		if not mi.has_meta("base_mat"):
+			if mi.material_override == null:
+				continue
+			mi.set_meta("base_mat", mi.material_override)
+		var base: Material = mi.get_meta("base_mat")
+		mi.material_override = base if t <= 0.0 else Toon.see_through_material(base, t)
+
+
 func _set_transparency(n: Node, t: float) -> void:
 	for c in n.find_children("*", "GeometryInstance3D", true, false):
 		(c as GeometryInstance3D).transparency = t
@@ -3206,34 +3222,164 @@ const GULL_IN := 1.6
 const GULL_OUT := 1.4
 
 
-func _update_events(state: GameState, delta: float) -> void:
-	# 先生の見回り: 黒板の前に先生が立って「しーっ!」
-	var teacher_on := state.teacher_left > 0.0 and state.phase != GameState.Phase.RESULT
-	if teacher_on and (_teacher == null or not is_instance_valid(_teacher)):
-		_teacher = CharacterModel.new()
-		add_child(_teacher)
-		_teacher.build(Color("5A6478"), "", HudFont.get_font())
-		_teacher.set_name_visible(false)
-		_teacher.scale = Vector3.ONE * 1.15
-		_teacher.position = Vector3(-2.6, 0.0, PHOTO_Z - 1.2)
-		_teacher.rotation.y = PI + 0.35
-		_teacher.set_pose("idle")
-		_teacher.set_gesture("chin")
-		_teacher_say = Label3D.new()
+# --- 先生の見回り(見た目): 入口から歩いてきて輪の真ん中に立ち、ゆっくり見回す。ときどき1人をじーっと見る。
+# よそ見(出席簿に書く)の間は頭の上が「✏️」、見ている間は「👀」。終わったら「よし」と言って入口から出ていく。
+# 夜の教室では懐中電灯で照らしながら(よそ見の間は下に向けて出席簿を照らす) ---
+var _door_wall: Node3D
+var _door_local := Vector3.ZERO
+var _t_state := "" # "" / "enter" / "patrol" / "leave"
+var _t_target := Vector3.ZERO
+var _t_mark: Label3D
+var _t_stare := -1
+var _t_stare_left := 0.0
+var _t_next_stare := 3.0
+var _t_say_left := 0.0
+
+
+func _door_pos() -> Vector3:
+	if _door_wall and is_instance_valid(_door_wall):
+		var p := _door_wall.to_global(_door_local)
+		return Vector3(p.x, 0.0, p.z)
+	return Vector3(-5.0, 0.0, 4.0)
+
+
+## 真ん中に立つ場所(お手つきで真ん中に座っている人がいれば、ぶつからないように少しずらす)
+func _teacher_spot(state: GameState) -> Vector3:
+	var spot := Vector3.ZERO
+	var push := Vector3.ZERO
+	for a in state.actors:
+		if a.role == GameState.Role.OUT:
+			var p := Vector3(a.position.x, 0.0, a.position.z)
+			if p.length() < 1.4:
+				push -= p.normalized() if p.length() > 0.05 else Vector3(1, 0, 0)
+	if push.length() > 0.01:
+		spot = push.normalized() * 1.0
+	return spot
+
+
+func _build_teacher() -> void:
+	_teacher = CharacterModel.new()
+	add_child(_teacher)
+	# 紺のジャージ(生徒の色と区別がつく)と、メガネ
+	_teacher.build(Color("23356E"), "", HudFont.get_font())
+	_teacher.set_name_visible(false)
+	_teacher.set_accessories({"glasses": "round", "glasses_c": 7})
+	_teacher.scale = Vector3.ONE * GameConfig.TEACHER_SCALE
+	_teacher.set_pose("idle")
+	_teacher_say = Label3D.new()
+	_teacher_say.font = HudFont.get_font()
+	_teacher_say.font_size = 72
+	_teacher_say.pixel_size = 0.004
+	_teacher_say.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_teacher_say.outline_size = 14
+	_teacher_say.outline_modulate = GameConfig.COLOR_INK
+	_teacher_say.position = Vector3(0, 2.55, 0)
+	_teacher_say.visible = false
+	_teacher.add_child(_teacher_say)
+	_t_mark = Label3D.new()
+	_t_mark.font = HudFont.get_font()
+	_t_mark.font_size = 96
+	_t_mark.pixel_size = 0.004
+	_t_mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_t_mark.outline_size = 0
+	_t_mark.position = Vector3(0, 2.2, 0)
+	_teacher.add_child(_t_mark)
+
+
+## 先生が「しーっ!」と言う(送れないときに押そうとした)
+func teacher_shh() -> void:
+	if _teacher and is_instance_valid(_teacher) and _teacher.visible:
 		_teacher_say.text = tr("しーっ!")
-		_teacher_say.font = HudFont.get_font()
-		_teacher_say.font_size = 72
-		_teacher_say.pixel_size = 0.004
-		_teacher_say.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		_teacher_say.outline_size = 14
-		_teacher_say.outline_modulate = GameConfig.COLOR_INK
-		_teacher_say.position = Vector3(0, 2.25, 0)
-		_teacher.add_child(_teacher_say)
-	if _teacher and is_instance_valid(_teacher):
-		_teacher.visible = teacher_on
-		if teacher_on:
-			_teacher.set_expression(CharacterModel.SMIRK)
-			_teacher.animate(delta, false)
+		_teacher_say.visible = true
+		_t_say_left = 1.0
+		AudioDirector.sfx("shh", -4.0)
+
+
+func _update_teacher(state: GameState, delta: float) -> void:
+	var on := state.teacher_on and state.phase != GameState.Phase.RESULT
+	if on and (_t_state == "" or _t_state == "leave"):
+		if _teacher == null or not is_instance_valid(_teacher):
+			_build_teacher()
+		if _t_state == "":
+			_teacher.position = _door_pos()
+		_t_state = "enter"
+		_t_target = _teacher_spot(state)
+		_teacher_say.visible = false
+	elif not on and (_t_state == "enter" or _t_state == "patrol"):
+		_t_state = "leave"
+		_teacher_say.text = tr("よし")
+		_teacher_say.visible = true
+		_t_say_left = 1.2
+	if state.phase == GameState.Phase.RESULT and _t_state != "":
+		_t_state = ""
+	if _teacher == null or not is_instance_valid(_teacher):
+		return
+	_teacher.visible = _t_state != ""
+	if _t_state == "":
+		return
+	if _t_say_left > 0.0:
+		_t_say_left -= delta
+		if _t_say_left <= 0.0:
+			_teacher_say.visible = false
+	var night := _night
+	var writing := state.teacher_writing()
+	match _t_state:
+		"enter", "leave":
+			var goal := _t_target if _t_state == "enter" else _door_pos()
+			var d := goal - _teacher.position
+			d.y = 0.0
+			_set_see_through(_teacher, 0.0)
+			if d.length() < 0.06:
+				if _t_state == "enter":
+					_t_state = "patrol"
+					_teacher.set_pose("idle")
+				else:
+					_t_state = ""
+					_teacher.visible = false
+					return
+			else:
+				_teacher.set_pose("walk")
+				_teacher.position += d.normalized() * minf(GameConfig.TEACHER_WALK_SPEED * delta, d.length())
+				_teacher.rotation.y = lerp_angle(_teacher.rotation.y, atan2(d.x, d.z), minf(delta * 8.0, 1.0))
+			_teacher.set_gesture("flashlight" if night else "clipboard")
+			_t_mark.text = ""
+		"patrol":
+			# (向こうの席のうしろが隠れないように、真ん中にいる間は少し透ける)
+			_set_see_through(_teacher, GameConfig.TEACHER_SEE_THROUGH)
+			_teacher.set_pose("idle")
+			if writing:
+				_teacher.set_gesture("flashlight_write" if night else "write")
+				_t_mark.text = "✏️"
+			else:
+				_teacher.set_gesture("flashlight" if night else "clipboard")
+				_t_mark.text = "👀"
+				# ゆっくり向きを変えながら見回す。ときどき1人をじーっと見て止まる
+				if _t_stare >= 0:
+					_t_stare_left -= delta
+					var who := state.get_actor(_t_stare)
+					if who:
+						var to := who.position - _teacher.position
+						_teacher.rotation.y = lerp_angle(_teacher.rotation.y, atan2(to.x, to.z), minf(delta * 3.0, 1.0))
+					if _t_stare_left <= 0.0:
+						_t_stare = -1
+						_t_next_stare = randf_range(2.5, 4.5)
+				else:
+					_teacher.rotation.y += GameConfig.TEACHER_TURN_SPEED * delta
+					_t_next_stare -= delta
+					if _t_next_stare <= 0.0:
+						var seated := []
+						for a in state.actors:
+							if a.role == GameState.Role.SEATED:
+								seated.append(a.id)
+						if not seated.is_empty():
+							_t_stare = seated[randi() % seated.size()]
+							_t_stare_left = 1.3
+	_teacher.set_expression(CharacterModel.SMIRK)
+	_teacher.animate(delta, false)
+
+
+func _update_events(state: GameState, delta: float) -> void:
+	_update_teacher(state, delta)
 	# カモメの貝がら(落とし物ではない)。見え方は落とし物と同じ(自分と両どなりのうしろは見えない)
 	if state.shell_seat >= 0 and state.phase != GameState.Phase.RESULT:
 		if _shell == null or not is_instance_valid(_shell):

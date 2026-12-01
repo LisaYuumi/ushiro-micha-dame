@@ -150,6 +150,11 @@ var event_log: Array = []
 ## 先生の見回りの残り秒(この間はだれも言葉を送れない)/突風の残り秒(画面が見えにくい)/
 ## チャイム(このラウンドの鬼が速い)/カモメが貝がらを置いた席(-1 ならなし。貝がらは落とし物ではない)
 var teacher_left := 0.0
+## 先生の見回り(鬼が TEACHER_PATROL_LAPS 周するあいだ)。teacher_write_left > 0 の間は先生がよそ見(出席簿に書いている)で、言葉を送れる
+var teacher_on := false
+var teacher_write_left := 0.0
+var _teacher_end_angle := INF
+var _teacher_breaks: Array = []
 var gust_left := 0.0
 var chime_on := false
 var shell_seat := -1
@@ -608,6 +613,10 @@ func _begin_round(seat_ids: Array, oni: int) -> void:
 		_blackout_angle = oni_angle + TAU * rng.randf_range(GameConfig.BLACKOUT_START_LAPS_MIN, GameConfig.BLACKOUT_START_LAPS_MAX)
 	# ほかのイベント(先生の見回り・突風・チャイム・カモメ)も、鬼が少し歩いたところで起きる
 	teacher_left = 0.0
+	teacher_on = false
+	teacher_write_left = 0.0
+	_teacher_end_angle = INF
+	_teacher_breaks = []
 	gust_left = 0.0
 	castle_size = 1.0
 	chime_on = false
@@ -675,6 +684,7 @@ func tick(delta: float) -> void:
 	if lightning_left > 0.0:
 		lightning_left = maxf(lightning_left - delta, 0.0)
 	teacher_left = maxf(teacher_left - delta, 0.0)
+	_tick_teacher(delta)
 	gust_left = maxf(gust_left - delta, 0.0)
 	if (phase == Phase.WALKING or phase == Phase.DROPPED) and oni_angle >= _event_angle:
 		_event_angle = INF
@@ -954,8 +964,8 @@ func stamp_block_reason(sender_id: int, target_id: int) -> String:
 		return "invalid"
 	if phase != Phase.WALKING and phase != Phase.DROPPED:
 		return "phase"
-	# 先生の見回り中は、だれも言葉を送れない(しーっ!)
-	if teacher_left > 0.0:
+	# 先生の見回り中は、鬼のほかはだれも言葉を送れない(しーっ!)。先生がよそ見をしている間だけ送れる
+	if teacher_blocks(sender_id):
 		return "teacher"
 	if sender.stamps_left == 0:
 		return "invalid"
@@ -1453,6 +1463,8 @@ func snapshot(viewer: int = -1) -> Dictionary:
 		"blackout": blackout,
 		"lightning_left": lightning_left,
 		"teacher_left": teacher_left,
+		"teacher_on": teacher_on,
+		"teacher_write_left": teacher_write_left,
 		"gust_left": gust_left,
 		"chime_on": chime_on,
 		"shell_seat": shell_seat,
@@ -1550,6 +1562,8 @@ func apply_snapshot(s: Dictionary) -> void:
 	blackout = s.get("blackout", false)
 	lightning_left = s.get("lightning_left", 0.0)
 	teacher_left = s.get("teacher_left", 0.0)
+	teacher_on = bool(s.get("teacher_on", false))
+	teacher_write_left = float(s.get("teacher_write_left", 0.0))
 	gust_left = s.get("gust_left", 0.0)
 	chime_on = s.get("chime_on", false)
 	shell_seat = s.get("shell_seat", -1)
@@ -1615,6 +1629,54 @@ func script_obstacle(actor_id: int, ahead: float, kind: String, clear: bool) -> 
 	return _add_obstacle(fposmod(runner_angle(a) + ahead / r, TAU), a.lane, kind)
 
 
+## 先生の見回りが始まる: 鬼が TEACHER_PATROL_LAPS 周するあいだ。よそ見(出席簿に書く)を 2〜3 回、ランダムなところで
+func _start_teacher() -> void:
+	teacher_on = true
+	teacher_write_left = 0.0
+	var span := GameConfig.TEACHER_PATROL_LAPS * TAU
+	_teacher_end_angle = oni_angle + span
+	_teacher_breaks = []
+	var n := rng.randi_range(GameConfig.TEACHER_BREAKS_MIN, GameConfig.TEACHER_BREAKS_MAX)
+	# (はじめの少し(先生が歩いてくる間)と終わりの少しはさけて、だいたい均等にばらす)
+	for i in n:
+		var lo := 0.15 + 0.75 * float(i) / float(n)
+		var hi := 0.15 + 0.75 * float(i + 1) / float(n)
+		_teacher_breaks.append(oni_angle + span * rng.randf_range(lo, lerpf(lo, hi, 0.7)))
+
+
+func _tick_teacher(delta: float) -> void:
+	if not teacher_on:
+		return
+	if phase != Phase.WALKING and phase != Phase.DROPPED:
+		teacher_on = false
+		teacher_write_left = 0.0
+		return
+	if teacher_write_left > 0.0:
+		teacher_write_left = maxf(teacher_write_left - delta, 0.0)
+		if teacher_write_left <= 0.0:
+			events.append({"type": "teacher_look"})
+	elif not _teacher_breaks.is_empty() and oni_angle >= float(_teacher_breaks[0]):
+		_teacher_breaks.pop_front()
+		teacher_write_left = GameConfig.TEACHER_BREAK_TIME
+		events.append({"type": "teacher_write"})
+	if oni_angle >= _teacher_end_angle and teacher_write_left <= 0.0:
+		teacher_on = false
+		events.append({"type": "teacher_end"})
+
+
+## 先生が見ていて、この人は言葉を送れない(鬼は送れる。よそ見の間はみんな送れる)
+func teacher_blocks(actor_id: int) -> bool:
+	if not teacher_on or teacher_write_left > 0.0:
+		return false
+	var a := get_actor(actor_id)
+	return a != null and a.role != Role.ONI
+
+
+## 先生がよそ見をしている(出席簿に書いている)
+func teacher_writing() -> bool:
+	return teacher_on and teacher_write_left > 0.0
+
+
 ## この試合のイベントを決める: ステージに合ったものからランダム(前の試合と同じものは、ほかがあれば選ばない)。
 ## 起きるラウンドは2〜4ラウンド目のどれか。停電と雷は blackout_round のしくみで起きる
 func _choose_event() -> void:
@@ -1636,7 +1698,7 @@ func _start_event(kind: String) -> void:
 	var e := {"type": "event", "kind": kind}
 	match kind:
 		"teacher":
-			teacher_left = GameConfig.TEACHER_TIME
+			_start_teacher()
 		"gust":
 			gust_left = GameConfig.GUST_TIME
 		"chime":

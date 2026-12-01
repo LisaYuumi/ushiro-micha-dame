@@ -560,6 +560,8 @@ func _physics_process(delta: float) -> void:
 			if (r as Rect2).has_area():
 				blocked.append(r)
 		ov.set_blocked(blocked)
+	# 先生の見回り: 送るバーを薄く/よそ見の間は明るく「今だ!」
+	hud.set_send_teacher(state.teacher_blocks(state.local_player_id), state.teacher_writing() and _i_can_stamp())
 	# 左上の札(鬼の周回・自分の点数)を毎回更新する(参加者の点数は状態といっしょに届く)
 	_update_help()
 	_update_score_hints()
@@ -754,6 +756,13 @@ func _on_card_opened(sender_id: int, kind: String) -> void:
 		view.play_stamp_sound(kind)
 	# 対応しているスマホ(主に Android)では短く震える
 	Input.vibrate_handheld(150)
+
+
+## 自分が言葉を送れる立場か(座っている・お手つき・鬼で、鬼が歩いている間)
+func _i_can_stamp() -> bool:
+	var me := state.get_local_player()
+	return me != null and (me.role == GameState.Role.SEATED or me.role == GameState.Role.OUT or me.role == GameState.Role.ONI) \
+			and (state.phase == GameState.Phase.WALKING or state.phase == GameState.Phase.DROPPED)
 
 
 func _actor_color(id: int) -> Color:
@@ -1526,6 +1535,10 @@ func _send_stamp(kind: String) -> void:
 		return
 	if _tutorial and not (_tutorial.allows_stamp_target(_stamp_target) and _tutorial.allows_stamp_kind(kind)):
 		return
+	# 先生が見ている間は送れない: 先生が「しーっ!」(バーは開いたまま。よそ見のすきに送れる)
+	if state.teacher_blocks(state.local_player_id):
+		view.teacher_shh()
+		return
 	cmds.send_stamp(state.local_player_id, _stamp_target, kind)
 	# 押したときの短い効果音
 	view.play_stamp_sound(kind)
@@ -1593,7 +1606,10 @@ func _show_event(e: Dictionary) -> void:
 					"full": tr("この人はスタンプがいっぱい(%d つ)\n鬼が進むと空く。また送れるよ") % GameConfig.STAMP_SLOTS,
 					"teacher": tr("しーっ! 先生が見ている"),
 				}
-				hud.show_message(why.get(e.get("reason", ""), tr("いまは送れない")), Color(0.3, 0.3, 0.3), 1.4)
+				if e.get("reason", "") == "teacher":
+					view.teacher_shh()
+				else:
+					hud.show_message(why.get(e.get("reason", ""), tr("いまは送れない")), Color(0.3, 0.3, 0.3), 1.4)
 		"dropped":
 			_last_sound = "本物"
 		"rustle":
@@ -1690,7 +1706,7 @@ func _show_event(e: Dictionary) -> void:
 			# 1試合に1回のイベント(音と見た目は WorldView)
 			match str(e.get("kind", "")):
 				"teacher":
-					hud.show_event(tr("先生の見回り!"), tr("しーっ! しばらく言葉を送れない"), Color(0.25, 0.5, 0.35))
+					hud.show_event(tr("先生の見回り!"), tr("先生が見ている間は、しゃべれない!よそ見のすきをねらえ!"), Color(0.25, 0.5, 0.35))
 				"gust":
 					hud.show_event(tr("突風!"), tr("砂が舞って、しばらく見えにくい"), Color(0.7, 0.5, 0.2))
 				"chime":

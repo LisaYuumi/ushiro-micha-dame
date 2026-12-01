@@ -17,7 +17,7 @@
 
 訳さないもの: 人の名前の例(あおい)、書道の字の飾り(友・夢・花)、絵文字。
 
-## 一覧(627)
+## 一覧(630)
 
 | キー(日本語の元の文) | 英語 |
 |---|---|
@@ -360,6 +360,9 @@
 | いたずらっ子! | Prankster! |
 | ドクン…うしろを鬼が通っている! | Thump... the oni is right behind you! |
 | ドック | Ba- |
+| 先生が見ている間は、しゃべれない!よそ見のすきをねらえ! | No talking while the teacher is watching! Wait for them to look away! |
+| 今だ! | Now! |
+| よし | Alright |
 | 次の舞台: | Next stage: |
 | もう一度あそぶ ▶ | Play Again ▶ |
 | ロビーにもどる | Back to Lobby |

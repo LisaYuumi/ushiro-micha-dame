@@ -145,6 +145,61 @@ static var _cache := {}
 
 
 ## アニメ塗りの材質。outline > 0 なら、その太さ(メートル)の黒い輪郭線もつける
+## 透けて見せる塗り(先生の見回り: 向こうの席が隠れないように)。網目のように点を抜く(不透明のまま軽い)。
+## ふつうの塗りに入れると、全部のキャラに余計な計算がかかるので、使うときだけ別の材料にする
+const _SEE_CUT := """
+uniform float see_through = 0.0;
+bool see_through_cut(vec2 fc) {
+	ivec2 p = ivec2(fc) % 4;
+	int i = p.x + p.y * 4;
+	float m[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+	return (m[i] + 0.5) / 16.0 < see_through;
+}
+"""
+static var _see_toon: Shader
+static var _see_outline: Shader
+static var _see_cache := {}
+
+
+static func _see_code(code: String) -> String:
+	var c := code.replace("void fragment() {", _SEE_CUT + "\nvoid fragment() {\n\tif (see_through_cut(FRAGCOORD.xy)) { discard; }")
+	return c
+
+
+## ふつうの塗り(material の結果)を、透けて見せる塗りにしたもの(t = 0〜1。0.05 きざみで使い回す)
+static func see_through_material(base: Material, t: float) -> Material:
+	if not (base is ShaderMaterial):
+		return base
+	var key := "%d|%.2f" % [base.get_instance_id(), snappedf(t, 0.05)]
+	if _see_cache.has(key):
+		return _see_cache[key]
+	if _see_toon == null:
+		_see_toon = Shader.new()
+		_see_toon.code = _see_code(_TOON_CODE)
+		_see_outline = Shader.new()
+		_see_outline.code = _see_code(_OUTLINE_CODE)
+	var b := base as ShaderMaterial
+	if b.shader != _toon_shader:
+		return base
+	var m := ShaderMaterial.new()
+	m.shader = _see_toon
+	for p in ["albedo", "shade_mid", "shade_dark"]:
+		var v: Variant = b.get_shader_parameter(p)
+		if v != null:
+			m.set_shader_parameter(p, v)
+	m.set_shader_parameter("see_through", t)
+	if b.next_pass is ShaderMaterial:
+		var lb := b.next_pass as ShaderMaterial
+		var l := ShaderMaterial.new()
+		l.shader = _see_outline
+		l.set_shader_parameter("ink", lb.get_shader_parameter("ink"))
+		l.set_shader_parameter("width", lb.get_shader_parameter("width"))
+		l.set_shader_parameter("see_through", t)
+		m.next_pass = l
+	_see_cache[key] = m
+	return m
+
+
 static func material(color: Color, outline: float = GameConfig.OUTLINE_WIDTH) -> Material:
 	var key := "%s|%.3f" % [color.to_html(), outline]
 	if _cache.has(key):

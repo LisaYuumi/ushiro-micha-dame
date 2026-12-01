@@ -1137,6 +1137,35 @@ func close_send_panel() -> void:
 	_send_panel.visible = false
 
 
+## 先生の見回り: 見られている間は送るバーを薄く(押せない)、よそ見の間は明るくして小さく「今だ!」
+var _send_blocked := false
+var _now_pill: PanelContainer
+
+
+func set_send_teacher(blocked: bool, chance: bool) -> void:
+	_send_blocked = blocked
+	if _send_panel:
+		_send_panel.modulate.a = 0.4 if blocked else 1.0
+	if chance and _now_pill == null:
+		_now_pill = UiStyle.pill(Locale.t("今だ!"), 24)
+		UiStyle.set_bg(_now_pill.get_theme_stylebox("panel") as StyleBoxFlat, Color("FF8A3D"))
+		(_now_pill.get_child(0) as Label).add_theme_color_override("font_color", Color.WHITE)
+		add_child(_now_pill)
+	if _now_pill:
+		_now_pill.visible = chance and _send_panel.visible
+		if _now_pill.visible:
+			_now_pill.reset_size()
+			var r := _send_panel.get_global_rect()
+			_now_pill.position = Vector2(r.get_center().x - _now_pill.size.x * 0.5, r.position.y - _now_pill.size.y - 6.0)
+			var k := 1.0 + 0.08 * absf(sin(Time.get_ticks_msec() / 1000.0 * 8.0))
+			_now_pill.pivot_offset = _now_pill.size * 0.5
+			_now_pill.scale = Vector2(k, k)
+
+
+func send_blocked_by_teacher() -> bool:
+	return _send_blocked
+
+
 ## 画面のこの位置にある、言葉のボタンの種類(なければ ""。×は "close")
 func send_panel_hit(pos: Vector2) -> String:
 	if not _send_panel.visible:
