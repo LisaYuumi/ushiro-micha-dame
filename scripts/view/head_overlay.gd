@@ -546,7 +546,7 @@ func update(state: GameState, cam: Camera3D) -> void:
 		placed.append(r)
 		# 鬼が前を通って重なっている間は、動かさずに少し薄くする
 		var dim := 1.0
-		if not _vote_on:
+		if not _vote_on and GameConfig.STAMP_DIM_UNDER_ONI:
 			for q in oni_areas:
 				if (q as Rect2).intersects(r):
 					dim = GameConfig.STAMP_UNDER_ONI_ALPHA
