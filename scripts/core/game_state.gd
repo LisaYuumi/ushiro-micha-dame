@@ -166,7 +166,7 @@ var prank_left := 0
 var _pranked: Array = []
 var _last_prank_angle := -INF
 var prank_log: Array = []
-## ネタばらしの場面(いたずらっ子のしわざ!)を見せている間(ルールを動かす人が「次へ」で始め、終わったら次のラウンドへ)
+## ネタばらしの回想(いたずらっ子は何を書きかえた?!)を見せている間(ルールを動かす人が「次へ」で始め、終わったら次のラウンドへ)
 var prank_reveal_on := false
 ## 試合が終わったあとの「次の舞台」(ルーム主が記念写真の画面で選ぶ。"" = まだ選んでいない / "random" = おまかせ)
 var next_stage := ""
@@ -1031,7 +1031,16 @@ func send_stamp(sender_id: int, target_id: int, kind: String) -> bool:
 		prank_left -= 1
 		_pranked.append(sender_id)
 		_last_prank_angle = oni_angle
-		prank_log.append({"sender": sender_id, "target": target_id, "orig": kind, "flipped": shown_kind})
+		# (ネタばらしの回想で、その時の場面を再現するため: みんなの頭の上に出ていた言葉と、鬼のいた場所も残す)
+		var heads := {}
+		for tid in active_stamps:
+			var lst := []
+			for st0 in active_stamps[tid]:
+				lst.append({"sender": int(st0["sender"]), "kind": str(st0["kind"])})
+			heads[int(tid)] = lst
+		var oni_a := get_actor(oni_id)
+		prank_log.append({"sender": sender_id, "target": target_id, "orig": kind, "flipped": shown_kind,
+				"heads": heads, "oni_pos": oni_a.position if oni_a else Vector3.ZERO, "oni_yaw": oni_a.yaw if oni_a else 0.0})
 		# (すぐ言い直せるように、同じ相手にもう1回送れる)
 		sender.stamped_targets.erase(target_id)
 		events.append({"type": "pranked", "sender": sender_id, "target": target_id, "orig": kind, "flipped": shown_kind,

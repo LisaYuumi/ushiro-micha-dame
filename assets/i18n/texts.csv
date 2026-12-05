@@ -481,10 +481,9 @@ You can still send messages while sitting out"
 いたずらっ子!,いたずらっ子!,Prankster!
 ドクン…うしろを鬼が通っている!,ドクン…うしろを鬼が通っている!,Thump... the oni is right behind you!
 ドック,ドック,Ba-
-%s が送った,%s が送った,%s sent
-%s に届いた,%s に届いた,%s got
+いたずらっ子は何を書きかえた?!,いたずらっ子は何を書きかえた?!,What did the Prankster change?!
+気づかなかった…,気づかなかった…,Didn't notice...
 (あなた),(あなた), (you)
-書きかえ!,書きかえ!,Swapped!
 先生が見ている間は、しゃべれない!よそ見のすきをねらえ!,先生が見ている間は、しゃべれない!よそ見のすきをねらえ!,No talking while the teacher is watching! Wait for them to look away!
 今だ!,今だ!,Now!
 よし,よし,Alright
@@ -493,12 +492,8 @@ You can still send messages while sitting out"
 ロビーにもどる,ロビーにもどる,Back to Lobby
 おまかせ,おまかせ,Random
 ホストが次の試合を始めるのを待っています…,ホストが次の試合を始めるのを待っています…,Waiting for the host to start the next match...
-%sの画面では…,%sの画面では…,On %s's screen...
-%sには、こう届いた!,%sには、こう届いた!,Here's what %s got!
 %sはお手つき!,%sはお手つき!,%s turned around for nothing!
 %sは落とされたのに気づかなかった!,%sは落とされたのに気づかなかった!,%s never noticed the drop!
-ほかにも書き換えられていた!,ほかにも書き換えられていた!,More words were swapped!
-いたずらっ子のしわざ,いたずらっ子のしわざ,The Prankster's work
 みんなを待っています…,みんなを待っています…,Waiting for everyone...
 %sの『%s』→『%s』,%sの『%s』→『%s』,"%s's ""%s"" → ""%s"""
 %sを助けた!,%sを助けた!,Helped %s!
@@ -543,7 +538,6 @@ When the oni passes behind you, listen closely!"
 見えているものが、本物とはかぎらない…,見えているものが、本物とはかぎらない…,What you see may not be real...
 いたずらっ子が、あなたの『%s』を『%s』に書き換えたよ!(%sに届いた),いたずらっ子が、あなたの『%s』を『%s』に書き換えたよ!(%sに届いた),"The prankster changed your ""%s"" to ""%s""! (sent to %s)"
 にしし,にしし,Hee hee
-いたずらっ子のしわざ!,いたずらっ子のしわざ!,The Prankster did it!
 → %sに届いた,→ %sに届いた,→ reached %s
 本物が見えていたのは%sだけ!ほかのみんなには%sのうしろに蜃気楼が見えていた,本物が見えていたのは%sだけ!ほかのみんなには%sのうしろに蜃気楼が見えていた,Only %s saw the real thing! Everyone else saw a mirage behind %s
 本物が見えていたのは%sだけ!ほかのみんなには蜃気楼が見えていた,本物が見えていたのは%sだけ!ほかのみんなには蜃気楼が見えていた,Only %s saw the real thing! Everyone else saw a mirage

@@ -225,6 +225,7 @@ func build(state: GameState) -> void:
 	_vote_item_top = Vector3.INF
 	_vote_focus = -1
 	_vote_eye = -1
+	_prank_scene = false
 	_t_state = ""
 	_shake_left = 0.0
 	_obstacle_nodes.clear()
@@ -2846,6 +2847,51 @@ var _vote_item_pos := Vector3.INF
 const VOTE_ITEM_SCALE := 1.25
 
 
+# --- いたずらっ子の回想(PrankReveal): 投票の場面の並びのまま、その時の様子にする(全員前を向いて座る・鬼はその時の場所) ---
+var _prank_scene := false
+var _prank_saved := {}
+
+
+func set_prank_scene(on: bool, oni_id: int = -1, oni_pos: Vector3 = Vector3.INF, oni_yaw: float = 0.0) -> void:
+	if on:
+		if not _prank_scene:
+			_prank_saved = {"scene": _vote_scene.duplicate(true), "item": _vote_item_pos}
+		_prank_scene = true
+		for id in _vote_scene:
+			_vote_scene[id]["look"] = false
+			_vote_scene[id]["gesture"] = ""
+		if oni_id >= 0 and _vote_scene.has(oni_id) and oni_pos != Vector3.INF:
+			_vote_scene[oni_id]["pos"] = Vector3(oni_pos.x, 0.0, oni_pos.z)
+			_vote_scene[oni_id]["yaw"] = oni_yaw
+		_vote_item_pos = Vector3.INF
+	elif _prank_scene:
+		_prank_scene = false
+		_vote_scene = _prank_saved.get("scene", _vote_scene)
+		_vote_item_pos = _prank_saved.get("item", Vector3.INF)
+		_vote_item_top = Vector3.INF
+
+
+## 回想の中: その人を振り向かせる(お手つきの再現)
+func set_prank_look(id: int, on: bool) -> void:
+	if _vote_scene.has(id):
+		_vote_scene[id]["look"] = on
+
+
+## 回想の中: その人に身ぶりをさせる(紙飛行機を送る「wave」など。"" でやめる)
+func set_prank_gesture(id: int, g: String) -> void:
+	if _vote_scene.has(id):
+		_vote_scene[id]["gesture"] = g
+
+
+## 回想の中: 落とし物を、その人のうしろに出す(気づかなかったの再現。-1 で隠す)
+func set_prank_item_behind(state: GameState, id: int) -> void:
+	_vote_item_pos = Vector3.INF
+	_vote_item_top = Vector3.INF
+	if id >= 0 and _vote_scene.has(id):
+		var p: Vector3 = _vote_scene[id]["pos"]
+		_vote_item_pos = Vector3(p.x, 0.0, p.z).normalized() * GameConfig.DROP_RADIUS
+
+
 func _set_vote_scene(state: GameState) -> void:
 	_vote_scene.clear()
 	_vote_item_pos = Vector3.INF
@@ -2892,13 +2938,16 @@ func _apply_vote_scene_actors() -> void:
 			model.set_expression(CharacterModel.SHOCK)
 		model.set_kneel(false)
 		model.set_down(false)
-		model.set_gesture("")
+		model.set_gesture(str(sc.get("gesture", "")))
 		var blob: MeshInstance3D = _blobs.get(id)
 		if blob:
 			blob.position = Vector3(model.position.x, 0.03, model.position.z)
 
 
 func _apply_vote_scene_item() -> void:
+	if _prank_scene and _vote_item_pos == Vector3.INF and _vote_view and _handkerchief and is_instance_valid(_handkerchief):
+		# (いたずらっ子の回想: 書き換えたときには、まだ落とし物は見えていない)
+		_handkerchief.visible = false
 	if _vote_item_pos != Vector3.INF:
 		# 落とし物は、落とされた人のうしろの床に、落とされたまま
 		if _tucker and is_instance_valid(_tucker):

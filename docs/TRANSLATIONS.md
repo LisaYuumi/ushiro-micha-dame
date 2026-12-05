@@ -17,7 +17,7 @@
 
 訳さないもの: 人の名前の例(あおい)、書道の字の飾り(友・夢・花)、絵文字。
 
-## 一覧(634)
+## 一覧(628)
 
 | キー(日本語の元の文) | 英語 |
 |---|---|
@@ -360,10 +360,9 @@
 | いたずらっ子! | Prankster! |
 | ドクン…うしろを鬼が通っている! | Thump... the oni is right behind you! |
 | ドック | Ba- |
-| %s が送った | %s sent |
-| %s に届いた | %s got |
+| いたずらっ子は何を書きかえた?! | What did the Prankster change?! |
+| 気づかなかった… | Didn't notice... |
 | (あなた) |  (you) |
-| 書きかえ! | Swapped! |
 | 先生が見ている間は、しゃべれない!よそ見のすきをねらえ! | No talking while the teacher is watching! Wait for them to look away! |
 | 今だ! | Now! |
 | よし | Alright |
@@ -372,12 +371,8 @@
 | ロビーにもどる | Back to Lobby |
 | おまかせ | Random |
 | ホストが次の試合を始めるのを待っています… | Waiting for the host to start the next match... |
-| %sの画面では… | On %s's screen... |
-| %sには、こう届いた! | Here's what %s got! |
 | %sはお手つき! | %s turned around for nothing! |
 | %sは落とされたのに気づかなかった! | %s never noticed the drop! |
-| ほかにも書き換えられていた! | More words were swapped! |
-| いたずらっ子のしわざ | The Prankster's work |
 | みんなを待っています… | Waiting for everyone... |
 | %sの『%s』→『%s』 | %s's "%s" → "%s" |
 | %sを助けた! | Helped %s! |
@@ -413,7 +408,6 @@
 | 見えているものが、本物とはかぎらない… | What you see may not be real... |
 | いたずらっ子が、あなたの『%s』を『%s』に書き換えたよ!(%sに届いた) | The prankster changed your "%s" to "%s"! (sent to %s) |
 | にしし | Hee hee |
-| いたずらっ子のしわざ! | The Prankster did it! |
 | → %sに届いた | → reached %s |
 | 本物が見えていたのは%sだけ!ほかのみんなには%sのうしろに蜃気楼が見えていた | Only %s saw the real thing! Everyone else saw a mirage behind %s |
 | 本物が見えていたのは%sだけ!ほかのみんなには蜃気楼が見えていた | Only %s saw the real thing! Everyone else saw a mirage |

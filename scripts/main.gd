@@ -828,7 +828,7 @@ func _on_skip_vote() -> void:
 			state.prank_reveal_on = true
 			# (オンライン: 全員が見終わるか、全員分の時間がたったら次へ)
 			_prank_done = {}
-			_prank_wait = PrankReveal.total_time_for(state) + 3.0
+			_prank_wait = GameConfig.PRANK_REVEAL_WAIT_MAX
 			return
 		_on_restart_pressed()
 
