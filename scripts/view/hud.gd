@@ -8,6 +8,8 @@ const FRAME_WIDTH := 18.0
 var _help: Label
 var _message: Label
 var _message_left := 0.0
+var _top_msg: Label # 追いかけっこ中の短いお知らせ(画面の上のほうに小さく)
+var _top_msg_left := 0.0
 ## 自分に届いたスタンプ(左下の「あなたへ」の箱に、送り主つきで3つまで積む)
 ## (送った人の色の吹き出しに「名前:言葉」)
 ## スタンプを送るときの、下のまん中の「◯◯に送る」と3つの言葉のボタン
@@ -138,6 +140,17 @@ func _ready() -> void:
 	_message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_message.add_theme_constant_override("outline_size", 16)
 	_message.visible = false
+	# 追いかけっこ中の短いお知らせ(「つるっ!〇〇が転んだ」など)。キャラにかからないよう、上の札の下に小さく
+	_top_msg = _make_label(GameConfig.TOP_MESSAGE_SIZE, Color.WHITE)
+	_top.add_child(_top_msg)
+	_top_msg.anchor_left = 0.0
+	_top_msg.anchor_right = 1.0
+	_top_msg.offset_top = GameConfig.TOP_MESSAGE_Y
+	_top_msg.offset_bottom = GameConfig.TOP_MESSAGE_Y + GameConfig.TOP_MESSAGE_SIZE * 1.6
+	_top_msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_top_msg.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_top_msg.add_theme_constant_override("outline_size", 10)
+	_top_msg.visible = false
 
 	_build_stamp_display()
 
@@ -212,6 +225,10 @@ func _process(delta: float) -> void:
 		_speed_left -= delta
 		_speed.visible = _speed_left > 0.0
 		_speed.queue_redraw()
+	if _top_msg_left > 0.0:
+		_top_msg_left -= delta
+		if _top_msg_left <= 0.0:
+			_top_msg.visible = false
 	if _message_left > 0.0:
 		_message_left -= delta
 		if _message_left <= 0.0:
@@ -823,9 +840,27 @@ func show_message(text: String, outline: Color, seconds: float) -> void:
 	_message_left = seconds if seconds > 0.0 else INF
 
 
+## 追いかけっこ中の短いお知らせ。画面の上のほうに小さく(真ん中の大きな文字と違い、キャラにかからない)
+func show_top_message(text: String, outline: Color, seconds: float) -> void:
+	_top_msg.text = text
+	_top_msg.add_theme_font_size_override("font_size", UiStyle.fit_size(text, GameConfig.TOP_MESSAGE_SIZE, get_viewport().get_visible_rect().size.x - 80.0, 20))
+	_top_msg.add_theme_color_override("font_outline_color", outline)
+	_top_msg.visible = true
+	_top_msg.scale = Vector2.ONE
+	_top_msg_left = seconds
+	# (ポンと出る)
+	_top_msg.pivot_offset = Vector2(get_viewport().get_visible_rect().size.x * 0.5, GameConfig.TOP_MESSAGE_SIZE * 0.8)
+	_top_msg.scale = Vector2(0.7, 0.7)
+	var tw := _top_msg.create_tween()
+	tw.tween_property(_top_msg, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
 func hide_message() -> void:
 	_message.visible = false
 	_message_left = 0.0
+	if _top_msg:
+		_top_msg.visible = false
+		_top_msg_left = 0.0
 	hide_result_card()
 
 
@@ -1739,20 +1774,20 @@ func _show_standings(title: String, rows: Array, sub: String, seconds: float) ->
 	hide_standings()
 	_standings = PanelContainer.new()
 	_standings.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var st := UiStyle.box(Color(1, 1, 1, 0.95), true, 22, 4)
-	st.set_content_margin_all(16)
+	var st := UiStyle.box(Color(1, 1, 1, 0.95), true, 30, 4)
+	st.set_content_margin_all(22)
 	_standings.add_theme_stylebox_override("panel", st)
 	var col := VBoxContainer.new()
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_theme_constant_override("separation", 2)
 	_standings.add_child(col)
-	var t := UiStyle.label(title, 28, GameConfig.COLOR_INK)
+	var t := UiStyle.label(title, 42, GameConfig.COLOR_INK)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(t)
 	# 10人でも横画面に入るように、6人より多ければ2列
 	var grid := GridContainer.new()
 	grid.columns = 2 if rows.size() > 6 else 1
-	grid.add_theme_constant_override("h_separation", 28)
+	grid.add_theme_constant_override("h_separation", 32)
 	grid.add_theme_constant_override("v_separation", 0)
 	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(grid)
@@ -1764,31 +1799,31 @@ func _show_standings(title: String, rows: Array, sub: String, seconds: float) ->
 		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var line := HBoxContainer.new()
 		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		line.add_theme_constant_override("separation", 8)
+		line.add_theme_constant_override("separation", 12)
 		var ink := Color("D9480F") if r.get("me", false) else GameConfig.COLOR_INK
-		var rk := UiStyle.label(tr("%d位") % int(r["rank"]), 22, ink)
-		rk.custom_minimum_size = Vector2(52, 0)
+		var rk := UiStyle.label(tr("%d位") % int(r["rank"]), 33, ink)
+		rk.custom_minimum_size = Vector2(78, 0)
 		line.add_child(rk)
 		var dot := ColorRect.new()
 		dot.color = r.get("color", Color.WHITE)
-		dot.custom_minimum_size = Vector2(14, 14)
+		dot.custom_minimum_size = Vector2(21, 21)
 		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		line.add_child(dot)
-		var nm := UiStyle.label(str(r["name"]), 22, ink)
-		nm.custom_minimum_size = Vector2(150, 0)
+		var nm := UiStyle.label(str(r["name"]), 33, ink)
+		nm.custom_minimum_size = Vector2(190 if rows.size() > 6 else 225, 0)
 		line.add_child(nm)
-		var sc := UiStyle.label(tr("%d点") % int(r["score"]), 22, ink)
-		sc.custom_minimum_size = Vector2(56, 0)
+		var sc := UiStyle.label(tr("%d点") % int(r["score"]), 33, ink)
+		sc.custom_minimum_size = Vector2(84, 0)
 		sc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		line.add_child(sc)
 		var mv := int(r.get("move", 0))
-		var arrow := UiStyle.label("↑" if mv > 0 else ("↓" if mv < 0 else ""), 18, Color("2E9E5B") if mv > 0 else Color("C92A2A"))
-		arrow.custom_minimum_size = Vector2(16, 0)
+		var arrow := UiStyle.label("↑" if mv > 0 else ("↓" if mv < 0 else ""), 27, Color("2E9E5B") if mv > 0 else Color("C92A2A"))
+		arrow.custom_minimum_size = Vector2(24, 0)
 		line.add_child(arrow)
 		if r.has("gap"):
-			var gl := UiStyle.label(str(r["gap"]), 18, Color("D9480F"))
+			var gl := UiStyle.label(str(r["gap"]), 27, Color("D9480F"))
 			# (画面に出す前に幅を決めておく。わくの大きさがこの幅で決まるので)
-			gl.custom_minimum_size = Vector2(HudFont.get_font().get_string_size(str(r["gap"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 6.0, 0)
+			gl.custom_minimum_size = Vector2(HudFont.get_font().get_string_size(str(r["gap"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 27).x + 6.0, 0)
 			line.add_child(gl)
 		slot.add_child(line)
 		var lw := 0.0
@@ -1797,27 +1832,39 @@ func _show_standings(title: String, rows: Array, sub: String, seconds: float) ->
 			var cm := (c as Control).get_combined_minimum_size()
 			lw += cm.x
 			lh = maxf(lh, cm.y)
-		slot.custom_minimum_size = Vector2(lw + 8.0 * maxf(line.get_child_count() - 1, 0), maxf(lh, 28.0))
+		slot.custom_minimum_size = Vector2(lw + 12.0 * maxf(line.get_child_count() - 1, 0), maxf(lh, 42.0))
 		grid.add_child(slot)
 		slots.append({"slot": slot, "line": line, "prev": int(r.get("prev_index", slots.size())), "up": mv > 0, "me": r.get("me", false)})
 		if r.get("me", false) and mv > 0:
 			me_rise_rank = int(r["rank"])
 	# 自分の順位が上がった: 小さく「〇位に上がった!」
 	if me_rise_rank > 0:
-		var ul := UiStyle.label(tr("%d位に上がった!") % me_rise_rank, 20, Color("2E9E5B"))
+		var ul := UiStyle.label(tr("%d位に上がった!") % me_rise_rank, 30, Color("2E9E5B"))
 		ul.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		col.add_child(ul)
 	if sub != "":
-		var sl := UiStyle.label(sub, 18, GameConfig.COLOR_INK.lightened(0.3))
+		var sl := UiStyle.label(sub, 27, GameConfig.COLOR_INK.lightened(0.3))
 		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		col.add_child(sl)
 	_top.add_child(_standings)
 	UiStyle.center(_standings)
+	_fit_standings.call_deferred()
 	_animate_standings.call_deferred(slots)
 	_standings_tween = create_tween()
 	_standings_tween.tween_interval(seconds)
 	_standings_tween.tween_property(_standings, "modulate:a", 0.0, 0.3)
 	_standings_tween.tween_callback(hide_standings)
+
+
+## 細い画面で表がはみ出すときは、画面に入るまで全体を小さくする
+func _fit_standings() -> void:
+	if not is_standings_open():
+		return
+	var vs := get_viewport().get_visible_rect().size
+	var sz := _standings.get_combined_minimum_size()
+	var k := minf(1.0, minf((vs.x - 24.0) / maxf(sz.x, 1.0), (vs.y - 24.0) / maxf(sz.y, 1.0)))
+	_standings.pivot_offset = _standings.size * 0.5
+	_standings.scale = Vector2(k, k)
 
 
 ## 順位が変わった人の行を、前の場所から今の場所へ動かす(上がった人は下からポンと上へ。STANDINGS_SWAP_TIME 秒)。
@@ -1830,7 +1877,7 @@ func _animate_standings(slots: Array) -> void:
 		var p: int = clampi(int(e["prev"]), 0, slots.size() - 1)
 		var line: Control = e["line"]
 		if p != i:
-			var from: Vector2 = (slots[p]["slot"] as Control).global_position - (e["slot"] as Control).global_position
+			var from: Vector2 = ((slots[p]["slot"] as Control).global_position - (e["slot"] as Control).global_position) / maxf(_standings.scale.x, 0.01)
 			line.position = from
 			if e["up"]:
 				line.z_index = 1

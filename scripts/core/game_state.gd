@@ -184,6 +184,8 @@ var mirage_done := false
 ## 蜃気楼のネタばらし用(勝敗が出たあとに全員へ): 本物が見えていた人・ニセの場所の席の人
 var mirage_true_shown: Array = []
 var mirage_fake_people: Array = []
+## 蜃気楼のネタばらし(左右の画面)で再現するための記録: {"start", "end", "fakes": [{"seat", "angle"}], "real": {"seat", "angle"} か {}}
+var mirage_replay: Dictionary = {}
 ## 砂のお城の大きさ(1 = はじめ。抱えて走ると砂がこぼれて小さくなり、転ぶと崩れてもっと小さくなる)
 var castle_size := 1.0
 ## 投票の「証拠」: このラウンドで落とされた人と、お手つきになった人(大事な人)
@@ -647,6 +649,7 @@ func _begin_round(seat_ids: Array, oni: int) -> void:
 	mirage_done = false
 	mirage_true_shown = []
 	mirage_fake_people = []
+	mirage_replay = {}
 	if round_index == event_round and not (event_kind in ["blackout", "lightning", "mirage"]):
 		_event_angle = oni_angle + TAU * rng.randf_range(GameConfig.BLACKOUT_START_LAPS_MIN, GameConfig.BLACKOUT_START_LAPS_MAX)
 	var step := TAU / seat_count
@@ -1471,6 +1474,7 @@ func snapshot(viewer: int = -1) -> Dictionary:
 		"prank_reveal_on": prank_reveal_on,
 		"mirage_true_shown": mirage_true_shown if phase == Phase.RESULT else [],
 		"mirage_fake_people": mirage_fake_people if phase == Phase.RESULT else [],
+		"mirage_replay": mirage_replay if phase == Phase.RESULT else {},
 		"round": round_index,
 		"stage": stage,
 		"next_stage": next_stage,
@@ -1570,6 +1574,7 @@ func apply_snapshot(s: Dictionary) -> void:
 	prank_reveal_on = bool(s.get("prank_reveal_on", false))
 	mirage_true_shown = s.get("mirage_true_shown", [])
 	mirage_fake_people = s.get("mirage_fake_people", [])
+	mirage_replay = s.get("mirage_replay", {})
 	round_index = s["round"]
 	stage = Items.clean_stage(str(s.get("stage", "classroom")))
 	next_stage = str(s.get("next_stage", ""))
@@ -1813,6 +1818,7 @@ func _start_mirage() -> void:
 	mirage_on = true
 	mirage_done = false
 	_mirage_end_angle = oni_angle + GameConfig.MIRAGE_LAPS * TAU
+	mirage_replay = {"start": oni_angle, "end": _mirage_end_angle, "fakes": [], "real": {}}
 	# 本物が見える人(鬼以外からランダム)
 	var others := []
 	for a in actors:
@@ -1858,6 +1864,7 @@ func _tick_mirage() -> void:
 			if handkerchief_on_floor and seat == drop_target_seat:
 				continue
 			mirage_fakes_shown.append(seat)
+			(mirage_replay["fakes"] as Array).append({"seat": seat, "angle": oni_angle})
 			# 蜃気楼チームには、本物を落としたときとまったく同じ音と見え方(本物が見える人には何も起きない)
 			events.append({"type": "mirage_fake", "seat": seat, "pos": _ring_point(seat_angle(seat), GameConfig.DROP_RADIUS),
 					"weight": item_weight(), "not_for": mirage_true + [oni_id]})
@@ -2500,6 +2507,8 @@ func _drop() -> void:
 		_stat(target.id, "dropped_on")
 		round_dropped_on = target.id
 		round_drop_t = _round_time
+		if mirage_on and not mirage_done and not mirage_replay.is_empty():
+			mirage_replay["real"] = {"seat": drop_target_seat, "angle": oni_angle}
 	_drop_in_blackout = blackout
 	_drop_mona = is_night() and round_index == Items.NIGHT_MONA_LISA
 	if target and target.looking_back:

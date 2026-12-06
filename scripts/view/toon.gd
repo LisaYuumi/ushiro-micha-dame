@@ -83,6 +83,8 @@ uniform float shade_dark = 0.66;
 global uniform float dark_bright;
 // 夜の教室: 色を少し青っぽく(彩度を下げて青へ寄せる)割合。0 = 昼
 global uniform float night_mix;
+// 回想(ネタばらし)のときの、背景だけセピア色(キャラはふつうの塗りなので、色のまま)
+global uniform float bg_sepia;
 global uniform vec3 dark_flash_pos;
 global uniform float dark_flash_r;
 global uniform float dark_flash_bright;
@@ -105,6 +107,8 @@ void fragment() {
 	// 頂点の色: RGB が箱の色(Godot が明るさの決まりに直して渡す)、A が明るさ(床に近いほど暗い・部品ごとの色むら)
 	ALBEDO = albedo.rgb * COLOR.rgb * (COLOR.a * 1.1);
 	ALBEDO = mix(ALBEDO, vec3(dot(ALBEDO, vec3(0.3, 0.59, 0.11))) * vec3(0.62, 0.74, 1.3), night_mix);
+	float sep_g = dot(ALBEDO, vec3(0.299, 0.587, 0.114));
+	ALBEDO = mix(ALBEDO, vec3(sep_g * 1.08 + 0.06, sep_g * 0.96 + 0.03, sep_g * 0.76), bg_sepia * 0.85);
 	EMISSION = vec3(0.0015, 0.0024, 0.007) * (1.0 - dark_bright);
 }
 
@@ -300,6 +304,13 @@ static func ensure_globals() -> void:
 		RenderingServer.global_shader_parameter_add("dark_flash_r", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
 		RenderingServer.global_shader_parameter_add("dark_flash_bright", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.6)
 		RenderingServer.global_shader_parameter_add("night_mix", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
+		RenderingServer.global_shader_parameter_add("bg_sepia", RenderingServer.GLOBAL_VAR_TYPE_FLOAT, 0.0)
+
+
+## 回想(ネタばらし)の、背景だけのセピア色(0 = ふつう、1 = セピア)。キャラ・落とし物・吹き出しは色のまま
+static func set_bg_sepia(v: float) -> void:
+	ensure_globals()
+	RenderingServer.global_shader_parameter_set("bg_sepia", clampf(v, 0.0, 1.0))
 
 
 ## 夜の教室の青っぽさ(0 = 昼。部屋を作り直すときや昼の舞台では 0 に戻す)

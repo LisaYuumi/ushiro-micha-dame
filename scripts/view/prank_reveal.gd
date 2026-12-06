@@ -25,7 +25,6 @@ var _done := false
 var _waiting_next := false
 
 var _sepia_layer: CanvasLayer
-var _sepia: ColorRect
 var _title: Label
 var _count: Label
 var _skip: Button
@@ -40,17 +39,6 @@ var _laugh: Label
 var _pop_label: Label
 ## 届いて書きかえられる吹き出し
 var _live: Dictionary = {}
-
-const SEPIA_SHADER := """
-shader_type canvas_item;
-uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
-void fragment() {
-	vec3 c = texture(screen_tex, SCREEN_UV).rgb;
-	float g = dot(c, vec3(0.299, 0.587, 0.114));
-	vec3 sep = vec3(g * 1.08 + 0.06, g * 0.96 + 0.03, g * 0.76);
-	COLOR = vec4(mix(c, sep, 0.85), 1.0);
-}
-"""
 
 ## 1件の流れ(秒。GameConfig.PRANK_REVEAL_PACE 倍): 手をふる/紙飛行機/開く/いたずらっ子/消す/書く/にしし/去る/その後/おわり
 const T_WAVE := 0.6
@@ -98,19 +86,8 @@ func setup(state: GameState, view: WorldView, _hud: Hud) -> void:
 	_view = view
 	layer = 3
 	_items = split_items(state)
-	# セピア色(3D の上・この層の下)
-	_sepia_layer = CanvasLayer.new()
-	_sepia_layer.layer = 0
-	add_child(_sepia_layer)
-	_sepia = ColorRect.new()
-	_sepia.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_sepia.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sh := Shader.new()
-	sh.code = SEPIA_SHADER
-	var mat := ShaderMaterial.new()
-	mat.shader = sh
-	_sepia.material = mat
-	_sepia_layer.add_child(_sepia)
+	# 背景(床・壁・物)だけセピア色。キャラ・落とし物・吹き出しは色のまま(だれがだれか分かるように)
+	Toon.set_bg_sepia(1.0)
 	var vp := _vp()
 	_title = _big_label(tr("いたずらっ子は何を書きかえた?!"), 40, Color("C2412F"))
 	_title.position = Vector2(0, 16)
@@ -141,14 +118,16 @@ func setup(state: GameState, view: WorldView, _hud: Hud) -> void:
 	_skip.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_skip.offset_right = -UiStyle.SAFE
 	_skip.offset_bottom = -UiStyle.SAFE
+	# 「次へ ▶」は右下(「スキップ ▶▶」の左)。キャラや吹き出しにかからないように
 	_next = _button(tr("次へ ▶"), true)
-	_next.custom_minimum_size = Vector2(260, 64)
-	_next.anchor_left = 0.5
-	_next.anchor_right = 0.5
+	_next.custom_minimum_size = Vector2(200, 56)
+	_next.anchor_left = 1.0
+	_next.anchor_right = 1.0
 	_next.anchor_top = 1.0
 	_next.anchor_bottom = 1.0
-	_next.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_next.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_next.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_next.offset_right = -UiStyle.SAFE - 230
 	_next.offset_bottom = -UiStyle.SAFE
 	_next.visible = false
 	_wait = _big_label(tr("みんなを待っています…"), 26, GameConfig.COLOR_INK)
@@ -166,7 +145,39 @@ func setup(state: GameState, view: WorldView, _hud: Hud) -> void:
 		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(pill)
 		_tags[a.id] = pill
+	_trail = Control.new()
+	_trail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_trail.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_trail.draw.connect(_draw_trail)
+	add_child(_trail)
+	move_child(_trail, 0)
 	_next_item()
+
+
+## 紙飛行機の点線の軌跡(飛んだあと少しの間残る)
+var _trail: Control
+var _trail_pts: PackedVector2Array = PackedVector2Array()
+var _trail_a := 0.0
+
+
+func _draw_trail() -> void:
+	if _trail_pts.size() < 2 or _trail_a <= 0.0:
+		return
+	var col := Color(1, 1, 1, 0.9 * _trail_a)
+	var ink := Color(GameConfig.COLOR_INK, 0.7 * _trail_a)
+	var acc := 0.0
+	for i in range(1, _trail_pts.size()):
+		var a := _trail_pts[i - 1]
+		var b := _trail_pts[i]
+		var seg := a.distance_to(b)
+		var d := 0.0
+		while d < seg:
+			if fmod(acc + d, 22.0) < 1.0:
+				var p := a.lerp(b, d / seg)
+				_trail.draw_circle(p, 5.5, ink)
+				_trail.draw_circle(p, 4.0, col)
+			d += 1.0
+		acc += seg
 
 
 func _big_label(text: String, size: int, color: Color) -> Label:
@@ -206,7 +217,7 @@ func _chip(sender: int, kind: String) -> Dictionary:
 	var p := PanelContainer.new()
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_theme_stylebox_override("panel", st)
-	var l := UiStyle.label("%s:%s" % [_plain_name(sender), HeadOverlay.stamp_text(_state, sender, kind)], 20, Color.WHITE)
+	var l := UiStyle.label("%s:%s" % [_plain_name(sender), HeadOverlay.stamp_text(_state, sender, kind)], 24, Color.WHITE)
 	l.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
 	p.add_child(l)
 	add_child(p)
@@ -229,6 +240,10 @@ func _next_item() -> void:
 	if _plane and is_instance_valid(_plane):
 		_plane.queue_free()
 	_plane = null
+	_trail_pts = PackedVector2Array()
+	_trail_a = 0.0
+	if _trail:
+		_trail.queue_redraw()
 	_imp.visible = false
 	_laugh.visible = false
 	_pop_label.visible = false
@@ -247,6 +262,8 @@ func _next_item() -> void:
 			_view.set_prank_look(a.id, false)
 			_view.set_prank_gesture(a.id, "")
 		_view.set_prank_item_behind(_state, -1)
+		# (送った人と届いた人が両方入るくらいまで寄る。件が変わるときだけ、ゆっくり動く)
+		_view.set_vote_pair(int(it["sender"]), int(it["target"]))
 	# その時みんなの頭の上に出ていた言葉
 	var heads: Dictionary = it.get("heads", {})
 	for tid in heads:
@@ -269,15 +286,21 @@ func _run(it: Dictionary, delta: float) -> void:
 	var sid := int(it["sender"])
 	var tid := int(it["target"])
 	var t := _t
-	# 1. 送った人が手をふって、紙飛行機を飛ばす
+	# 1. 送った人が紙飛行機をふりかぶって、投げる
 	if _step == 0 and t >= T_WAVE:
 		_step = 1
-		_view.set_prank_gesture(sid, "wave")
+		_view.set_prank_gesture(sid, "throw_ready")
+	if _step == 1 and t >= T_FLY and _plane == null:
+		_view.set_prank_gesture(sid, "throw")
 		_plane = PaperPlane.new()
 		var a := _state.get_actor(sid)
 		_plane.color = a.color if a else Color.WHITE
+		# (今の2倍くらいの大きさ)
+		_plane.scale = Vector2(2.0, 2.0)
 		add_child(_plane)
 		_plane.position = _head_point(sid)
+		_trail_pts = PackedVector2Array([_plane.position])
+		_trail_a = 1.0
 		AudioDirector.sfx("ui_click", -6.0, 1.3)
 	if _step == 1 and _plane and is_instance_valid(_plane):
 		var k := clampf((t - T_FLY) / (T_OPEN - T_FLY), 0.0, 1.0)
@@ -287,6 +310,13 @@ func _run(it: Dictionary, delta: float) -> void:
 		if (p - _plane.position).length() > 0.5:
 			_plane.rotation = (p - _plane.position).angle()
 		_plane.position = p
+		if _trail_pts.is_empty() or _trail_pts[_trail_pts.size() - 1].distance_to(p) > 6.0:
+			_trail_pts.append(p)
+		_trail.queue_redraw()
+	# (点線の軌跡は、着いたあと少しして消える)
+	if _step >= 2 and _trail_a > 0.0:
+		_trail_a = maxf(0.0, 1.0 - (t - T_OPEN - 1.2) / 0.8) if t > T_OPEN + 1.2 else 1.0
+		_trail.queue_redraw()
 	# 2. 届いた人の頭の上で開いて、本当に送った言葉のまま出る
 	if _step == 1 and t >= T_OPEN:
 		_step = 2
@@ -483,8 +513,11 @@ func _finish() -> void:
 		(_tags[id] as Control).visible = false
 	if _plane and is_instance_valid(_plane):
 		_plane.queue_free()
+	_trail_a = 0.0
+	Toon.set_bg_sepia(0.0)
 	if _view and is_instance_valid(_view):
 		_view.set_prank_scene(false)
+		_view.set_vote_pair(-1)
 	finished.emit()
 
 
@@ -494,5 +527,7 @@ func show_waiting() -> void:
 
 
 func _exit_tree() -> void:
+	Toon.set_bg_sepia(0.0)
 	if _view and is_instance_valid(_view):
 		_view.set_prank_scene(false)
+		_view.set_vote_pair(-1)

@@ -492,6 +492,10 @@ const PRANK_BOT_TRUST_MULT := 0.75
 ## ネタばらしの回想: 1件の再現の速さ(1 = ふつう。大きいほどゆっくり)と、オンラインで全員を待ついちばん長い秒数
 const PRANK_REVEAL_PACE := 1.0
 const PRANK_REVEAL_WAIT_MAX := 30.0
+## 蜃気楼のネタばらし(左右の画面)のカメラ: 輪のまん中からのきょり・高さ(m)・横の見える角度(度)
+const MIRAGE_REVEAL_CAM_DIST := 4.6
+const MIRAGE_REVEAL_CAM_HEIGHT := 7.6
+const MIRAGE_REVEAL_CAM_FOV := 68.0
 const PRANK_REVEAL_FONT := 48
 
 # --- 蜃気楼!(海辺だけ): 本物が見えるのは少しの人だけ。ほかの全員には、同じ場所にニセの落とし物が見える ---
@@ -537,3 +541,7 @@ const CASTLE_MIN := 0.35
 const CASTLE_CRUMBLE_KEEP := 0.7
 ## 大きさ 1 のお城を抱えていると、走る速さがこれだけ遅い(小さくなるほど軽くなって速くなる)
 const CASTLE_SLOW := 0.06
+
+## 追いかけっこ中の短いお知らせ(「つるっ!〇〇が転んだ」など)の文字の大きさと、画面の上からの位置
+const TOP_MESSAGE_SIZE := 40
+const TOP_MESSAGE_Y := 92.0

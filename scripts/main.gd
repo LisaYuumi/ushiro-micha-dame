@@ -826,7 +826,8 @@ func _on_skip_vote() -> void:
 		state.skip_vote()
 	elif state.can_go_next():
 		# いたずらっ子のラウンドで書き換えがあったら、順位の前にネタばらしの場面(終わったら次のラウンドへ)
-		if not state.prank_log.is_empty() and _prank_reveal_round != state.round_serial and _tutorial == null:
+		# (蜃気楼のラウンドは、左右の画面のネタばらし)
+		if (not state.prank_log.is_empty() or not state.mirage_replay.is_empty()) and _prank_reveal_round != state.round_serial and _tutorial == null:
 			_prank_reveal_round = state.round_serial
 			state.prank_reveal_on = true
 			# (オンライン: 全員が見終わるか、全員分の時間がたったら次へ)
@@ -1080,7 +1081,8 @@ func _update_recap(voting: bool) -> void:
 
 
 # --- いたずらっ子のネタばらし(PrankReveal)。「次へ」のあと、順位の一覧の前に、みんなの画面で ---
-var _prank_reveal: PrankReveal
+## ネタばらし(PrankReveal または MirageReveal)
+var _prank_reveal: CanvasLayer
 var _prank_reveal_round := -1
 
 
@@ -1100,7 +1102,7 @@ func _update_prank_reveal() -> void:
 	hud.set_vote_ui(false)
 	hud.set_next_ui(false, false)
 	hud.set_caption("")
-	_prank_reveal = PrankReveal.new()
+	_prank_reveal = PrankReveal.new() if not state.prank_log.is_empty() else MirageReveal.new()
 	add_child(_prank_reveal)
 	_prank_reveal.setup(state, view, hud)
 	_prank_reveal.finished.connect(_on_prank_reveal_done)
@@ -1181,23 +1183,8 @@ var _spoiler_round := -1
 
 
 func _show_spoiler() -> void:
-	if _spoiler_round == state.round_serial:
-		return
+	# (蜃気楼のネタばらしは、「次へ」のあとの左右の画面(MirageReveal)で。文字だけのネタばらしはやめた)
 	_spoiler_round = state.round_serial
-	var lines := []
-	if not state.mirage_true_shown.is_empty():
-		var seers := []
-		for id in state.mirage_true_shown:
-			seers.append(_ev_name(int(id)))
-		var fakes := []
-		for id in state.mirage_fake_people:
-			fakes.append(_ev_name(int(id)))
-		if fakes.is_empty():
-			lines.append(tr("本物が見えていたのは%sだけ!ほかのみんなには蜃気楼が見えていた") % tr("、").join(seers))
-		else:
-			lines.append(tr("本物が見えていたのは%sだけ!ほかのみんなには%sのうしろに蜃気楼が見えていた") % [tr("、").join(seers), tr("、").join(fakes)])
-	if not lines.is_empty():
-		hud.set_caption("\n".join(lines), 6.0)
 
 
 func _ev_name(id: int) -> String:
@@ -1655,9 +1642,9 @@ func _show_event(e: Dictionary) -> void:
 			var whom := tr("鬼") if e["target"] == state.oni_id else tr("追う人")
 			if e["target"] == me:
 				whom = tr("あなた")
-			hud.show_message(tr("%s が %s にバナナ!") % [who, whom], Color(0.85, 0.7, 0.0), 1.2)
+			hud.show_top_message(tr("%s が %s にバナナ!") % [who, whom], Color(0.85, 0.7, 0.0), 1.2)
 		"slip":
-			hud.show_message(tr("つるっ! %s が転んだ") % (tr("あなた") if e["actor"] == me else _name(e["actor"])), Color(0.85, 0.7, 0.0), 1.2)
+			hud.show_top_message(tr("つるっ! %s が転んだ") % (tr("あなた") if e["actor"] == me else _name(e["actor"])), Color(0.85, 0.7, 0.0), 1.2)
 		"no_looks":
 			if e["actor"] == me and _tutorial:
 				# チュートリアル: 「拾おう」と言うまでは振り向けない
@@ -1675,13 +1662,13 @@ func _show_event(e: Dictionary) -> void:
 			if state.stage == "night":
 				# 夜の教室: カメラのフラッシュ
 				if e["target"] == me:
-					hud.show_message(tr("フラッシュでまぶしい!"), Color(0.3, 0.45, 0.7), 1.2)
+					hud.show_top_message(tr("フラッシュでまぶしい!"), Color(0.3, 0.45, 0.7), 1.2)
 				elif e["sender"] == me:
-					hud.show_message(tr("%s をパシャッ!") % _name(e["target"]), Color(0.3, 0.45, 0.7), 1.0)
+					hud.show_top_message(tr("%s をパシャッ!") % _name(e["target"]), Color(0.3, 0.45, 0.7), 1.0)
 			elif e["target"] == me:
-				hud.show_message(tr("水鉄砲でかけられた!") if state.stage == "beach" else tr("黒板消しでポンポンされた!"), Color(0.3, 0.45, 0.7), 1.2)
+				hud.show_top_message(tr("水鉄砲でかけられた!") if state.stage == "beach" else tr("黒板消しでポンポンされた!"), Color(0.3, 0.45, 0.7), 1.2)
 			elif e["sender"] == me:
-				hud.show_message((tr("%s に水鉄砲!") if state.stage == "beach" else tr("%s を黒板消しでポンポン!")) % _name(e["target"]), Color(0.3, 0.45, 0.7), 1.0)
+				hud.show_top_message((tr("%s に水鉄砲!") if state.stage == "beach" else tr("%s を黒板消しでポンポン!")) % _name(e["target"]), Color(0.3, 0.45, 0.7), 1.0)
 		"out":
 			if e["actor"] == me:
 				# ハズレ: 「ガーン!」(画面のゆれと音は WorldView)。そのあと、どうなったかの説明
@@ -1707,7 +1694,7 @@ func _show_event(e: Dictionary) -> void:
 			elif _i_am_oni():
 				hud.show_message(tr("気づかれた! 逃げろ!\nスティックを左右に倒してよける"), Color(0.85, 0.1, 0.1), 2.2)
 			else:
-				hud.show_message(tr("%s が追いかけた!") % _name(e["actor"]), Color(0.3, 0.3, 0.3), GameConfig.MESSAGE_TIME)
+				hud.show_top_message(tr("%s が追いかけた!") % _name(e["actor"]), Color(0.3, 0.3, 0.3), GameConfig.MESSAGE_TIME)
 		"result":
 			if e.get("reason", "") == "missed":
 				# 見逃し: トントン → 振り向く → 放心 → 答え合わせ → とぼとぼ のあとに、結果カード(タップでとばせる)

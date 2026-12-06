@@ -2745,6 +2745,7 @@ func set_vote_view(on: bool, state: GameState = null) -> void:
 	_vote_view_t = 0.0
 	_vote_cam_at = -100000
 	_vote_focus = -1
+	_vote_pair = []
 	if _vote_eye >= 0:
 		set_vote_eye(-1)
 	_set_vote_scene(state if on else null)
@@ -2772,6 +2773,26 @@ func set_vote_focus(id: int) -> void:
 ## id = -1 でやめる。目線の人の体は、カメラにかぶらないように隠す
 var _vote_eye := -1
 var _vote_eye_look := -1
+
+
+## 回想: 2人(送った人と届いた人)が両方入るくらいまで寄るカメラ(全体のカメラと同じ向きから)。a = -1 でやめる
+var _vote_pair: Array = []
+
+
+func set_vote_pair(a: int, b: int = -1) -> void:
+	_vote_pair = [a, b] if a >= 0 and b >= 0 else []
+
+
+func _vote_pair_transform(a: int, b: int, wide: Transform3D) -> Transform3D:
+	var pa := _scene_pos(a) + Vector3(0, 1.2, 0)
+	var pb := _scene_pos(b) + Vector3(0, 1.2, 0)
+	var mid := (pa + pb) * 0.5
+	var dir := wide.origin - mid
+	dir.y = 0.0
+	dir = dir.normalized() if dir.length() > 0.01 else Vector3(0, 0, 1)
+	var dist := clampf(pa.distance_to(pb) * 0.7 + 2.4, 3.0, 8.0)
+	var pos := mid + dir * dist + Vector3(0, dist * 0.62, 0)
+	return Transform3D.IDENTITY.translated(pos).looking_at(mid + Vector3(0, 0.5, 0), Vector3.UP)
 
 
 func set_vote_eye(id: int, look_at_id: int = -1) -> void:
@@ -2831,6 +2852,8 @@ func _update_vote_view(state: GameState, delta: float) -> void:
 	if _vote_eye >= 0:
 		_top_cam.global_transform = _vote_eye_transform(_vote_eye, _vote_eye_look)
 		return
+	if _vote_pair.size() == 2:
+		want = _vote_pair_transform(int(_vote_pair[0]), int(_vote_pair[1]), want)
 	if _vote_focus >= 0:
 		want = _vote_focus_transform(_vote_focus, want)
 	# (なめらかに近づく。振り返りの演出で、寄ったり引いたりする)
@@ -2869,6 +2892,27 @@ func set_prank_scene(on: bool, oni_id: int = -1, oni_pos: Vector3 = Vector3.INF,
 		_vote_scene = _prank_saved.get("scene", _vote_scene)
 		_vote_item_pos = _prank_saved.get("item", Vector3.INF)
 		_vote_item_top = Vector3.INF
+
+
+## 回想の中: 鬼を、その場所・向き・姿勢(歩く "walk" / 立つ "idle")にする(蜃気楼のネタばらしで、鬼が歩く)
+func set_prank_actor(id: int, pos: Vector3, yaw: float, pose: String) -> void:
+	if _vote_scene.has(id):
+		_vote_scene[id]["pos"] = Vector3(pos.x, 0.0, pos.z)
+		_vote_scene[id]["yaw"] = yaw
+		_vote_scene[id]["pose"] = pose
+
+
+## 回想用: このラウンドの落とし物と同じ形のものを、もう1つ作る(見せるのは呼んだ側)
+func make_item_copy() -> Node3D:
+	var n := _handkerchief.duplicate() as Node3D
+	add_child(n)
+	n.visible = true
+	return n
+
+
+## 落とし物の見え方の層を決める(回想の左右の画面で、片方だけに見せる)
+func set_item_layers(node: Node3D, bits: int) -> void:
+	_set_item_layers(node, bits)
 
 
 ## 回想の中: その人を振り向かせる(お手つきの再現)
@@ -2931,7 +2975,7 @@ func _apply_vote_scene_actors() -> void:
 			continue
 		model.position = sc["pos"]
 		model.rotation.y = sc["yaw"]
-		model.set_pose("idle" if sc["stand"] else ("floor" if _beach else "sit"))
+		model.set_pose(str(sc.get("pose", "idle")) if sc["stand"] else ("floor" if _beach else "sit"))
 		model.set_look(sc["look"])
 		# (お手つきの人は、お手つきのときと同じガーン顔のまま)
 		if sc["look"]:

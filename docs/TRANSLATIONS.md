@@ -17,7 +17,7 @@
 
 訳さないもの: 人の名前の例(あおい)、書道の字の飾り(友・夢・花)、絵文字。
 
-## 一覧(634)
+## 一覧(639)
 
 | キー(日本語の元の文) | 英語 |
 |---|---|
@@ -360,6 +360,13 @@
 | いたずらっ子! | Prankster! |
 | ドクン…うしろを鬼が通っている! | Thump... the oni is right behind you! |
 | ドック | Ba- |
+| 蜃気楼のしょうたい! | The Mirage Revealed! |
+| 本物が見えていた人 | Saw the real thing |
+| 蜃気楼チーム | Mirage team |
+| ほか全員 | Everyone else |
+| 本物はこっち! | The real one is here! |
+| 本当は落としていなかった! | Nothing was really dropped! |
+| ・ |  /  |
 | 最終ラウンド! | Final Round! |
 | 点数%d倍! | Points x%d! |
 | (%d倍!) |  (x%d!) |
@@ -415,8 +422,6 @@
 | いたずらっ子が、あなたの『%s』を『%s』に書き換えたよ!(%sに届いた) | The prankster changed your "%s" to "%s"! (sent to %s) |
 | にしし | Hee hee |
 | → %sに届いた | → reached %s |
-| 本物が見えていたのは%sだけ!ほかのみんなには%sのうしろに蜃気楼が見えていた | Only %s saw the real thing! Everyone else saw a mirage behind %s |
-| 本物が見えていたのは%sだけ!ほかのみんなには蜃気楼が見えていた | Only %s saw the real thing! Everyone else saw a mirage |
 | いたずらっ子の被害者 | Prank Victim |
 | 「%s」って送ったのに「%s」にされた | Sent "%s" but it became "%s" |
 | 「%s」が「%s」に書き換えられて、相手が大変なことに | "%s" turned into "%s" and caused chaos |

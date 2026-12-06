@@ -1331,6 +1331,12 @@ func _apply_gesture(delta: float) -> void:
 			dirs = [-up + rt * 0.6, rt * 0.7 + fw * 0.6 + up * 0.2, -up - rt * 0.6, -rt * 0.7 + fw * 0.6 + up * 0.2]
 		"head":
 			dirs = [up * 0.6 + rt * 0.8, up * 0.4 - rt * 0.9, up * 0.6 - rt * 0.8, up * 0.4 + rt * 0.9]
+		"throw_ready":
+			# 紙飛行機を投げる前: 右手を頭のうしろへふりかぶる
+			dirs = [up * 0.85 - fw * 0.35 + rt * 0.35, up * 0.9 - fw * 0.45, Vector3.ZERO, Vector3.ZERO]
+		"throw":
+			# 投げた: 右手を前へのばす
+			dirs = [fw * 0.9 + up * 0.25 + rt * 0.1, fw + up * 0.15, Vector3.ZERO, Vector3.ZERO]
 		"clipboard":
 			# 先生: 右手で出席簿を胸の前に持つ
 			dirs = [fw * 0.45 - up * 0.85 + rt * 0.1, fw * 0.9 + up * 0.2 - rt * 0.35, Vector3.ZERO, Vector3.ZERO]
