@@ -1756,7 +1756,12 @@ func _show_standings(title: String, rows: Array, sub: String, seconds: float) ->
 	grid.add_theme_constant_override("v_separation", 0)
 	grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(grid)
+	var slots := []
+	var me_rise_rank := -1
 	for r in rows:
+		# (行は「わく」の中に入れて、わくの中で動かす。上がった人の行が、前の場所から入れかわる動きのため)
+		var slot := Control.new()
+		slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var line := HBoxContainer.new()
 		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		line.add_theme_constant_override("separation", 8)
@@ -1780,17 +1785,64 @@ func _show_standings(title: String, rows: Array, sub: String, seconds: float) ->
 		var arrow := UiStyle.label("↑" if mv > 0 else ("↓" if mv < 0 else ""), 18, Color("2E9E5B") if mv > 0 else Color("C92A2A"))
 		arrow.custom_minimum_size = Vector2(16, 0)
 		line.add_child(arrow)
-		grid.add_child(line)
+		if r.has("gap"):
+			var gl := UiStyle.label(str(r["gap"]), 18, Color("D9480F"))
+			# (画面に出す前に幅を決めておく。わくの大きさがこの幅で決まるので)
+			gl.custom_minimum_size = Vector2(HudFont.get_font().get_string_size(str(r["gap"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 6.0, 0)
+			line.add_child(gl)
+		slot.add_child(line)
+		var lw := 0.0
+		var lh := 0.0
+		for c in line.get_children():
+			var cm := (c as Control).get_combined_minimum_size()
+			lw += cm.x
+			lh = maxf(lh, cm.y)
+		slot.custom_minimum_size = Vector2(lw + 8.0 * maxf(line.get_child_count() - 1, 0), maxf(lh, 28.0))
+		grid.add_child(slot)
+		slots.append({"slot": slot, "line": line, "prev": int(r.get("prev_index", slots.size())), "up": mv > 0, "me": r.get("me", false)})
+		if r.get("me", false) and mv > 0:
+			me_rise_rank = int(r["rank"])
+	# 自分の順位が上がった: 小さく「〇位に上がった!」
+	if me_rise_rank > 0:
+		var ul := UiStyle.label(tr("%d位に上がった!") % me_rise_rank, 20, Color("2E9E5B"))
+		ul.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(ul)
 	if sub != "":
 		var sl := UiStyle.label(sub, 18, GameConfig.COLOR_INK.lightened(0.3))
 		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		col.add_child(sl)
 	_top.add_child(_standings)
 	UiStyle.center(_standings)
+	_animate_standings.call_deferred(slots)
 	_standings_tween = create_tween()
 	_standings_tween.tween_interval(seconds)
 	_standings_tween.tween_property(_standings, "modulate:a", 0.0, 0.3)
 	_standings_tween.tween_callback(hide_standings)
+
+
+## 順位が変わった人の行を、前の場所から今の場所へ動かす(上がった人は下からポンと上へ。STANDINGS_SWAP_TIME 秒)。
+## 自分が上がったときは、自分の行を少し光らせる
+func _animate_standings(slots: Array) -> void:
+	if not is_standings_open():
+		return
+	for i in slots.size():
+		var e: Dictionary = slots[i]
+		var p: int = clampi(int(e["prev"]), 0, slots.size() - 1)
+		var line: Control = e["line"]
+		if p != i:
+			var from: Vector2 = (slots[p]["slot"] as Control).global_position - (e["slot"] as Control).global_position
+			line.position = from
+			if e["up"]:
+				line.z_index = 1
+			var tw := line.create_tween()
+			tw.tween_interval(0.25)
+			tw.tween_property(line, "position", Vector2.ZERO, GameConfig.STANDINGS_SWAP_TIME).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		if e["me"] and e["up"]:
+			var tw2 := line.create_tween()
+			tw2.tween_interval(0.25 + GameConfig.STANDINGS_SWAP_TIME)
+			for k in 2:
+				tw2.tween_property(line, "modulate", Color(1.6, 1.5, 0.8), 0.15)
+				tw2.tween_property(line, "modulate", Color.WHITE, 0.2)
 
 
 func hide_standings() -> void:

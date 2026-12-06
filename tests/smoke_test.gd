@@ -381,6 +381,20 @@ func _check_stamp_full() -> void:
 	s.send_stamp(senders[3], target.id, Stamps.SAFE)
 	s.next_round() if s.phase == GameState.Phase.RESULT else s.start_round(2)
 	_check(s.active_stamps.is_empty(), "いっぱい: ラウンドが始まると、全員の言葉が空になる")
+	# 最終ラウンドは点数2倍(プラスもマイナスも)
+	var f := GameState.new()
+	f.start_match(9)
+	_check(f.score_mult() == 1, "最終ラウンド: それまでは点数1倍")
+	f.round_index = GameConfig.ROUNDS_PER_MATCH - 1
+	f.phase = GameState.Phase.CHASE
+	var oni0 := int(f.scores.get(f.oni_id, 0))
+	var loser_a := f.get_actor_at_seat(0)
+	var lose0 := int(f.scores.get(loser_a.id, 0))
+	f._finish(f.oni_id, loser_a.id, "sat")
+	_check(f.is_final_round() and int(f.scores[f.oni_id]) - oni0 == GameConfig.SCORE_ONI_SAT * GameConfig.FINAL_ROUND_MULT
+			and int(f.scores[loser_a.id]) - lose0 == GameConfig.SCORE_LOSE * GameConfig.FINAL_ROUND_MULT,
+			"最終ラウンド: 入る点数(プラスもマイナスも)が %d 倍" % GameConfig.FINAL_ROUND_MULT)
+	_check(HudPoints.text(2, 2).begins_with("+2"), "最終ラウンド: 点数の文字は「+2(2倍!)」")
 
 
 ## 鬼がうしろに来たときのドキドキ: 心臓の音・足音・画面のふち。離れたら戻る

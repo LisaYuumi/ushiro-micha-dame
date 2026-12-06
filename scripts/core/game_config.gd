@@ -255,7 +255,7 @@ const VOTE_RECAP_TIME := 7.5
 const SHOW_LEADER_CROWN := true
 const SHOW_MY_RANK := true
 const SHOW_ROUND_STANDINGS := true
-const ROUND_STANDINGS_TIME := 2.5
+const ROUND_STANDINGS_TIME := 3.0
 const SHOW_SCORES_WHEN_PICKING := true
 ## 画面には出さないが、投票が始まってこの秒数たったら自動で発表へ(ルーム主がいなくなったときの安全策)
 const VOTE_TIMEOUT := 120.0
@@ -281,6 +281,10 @@ const BOT_VOTE_DELAY_MIN := 1.0
 const BOT_VOTE_DELAY_MAX := 4.0
 ## 鬼が勝った(席に座れた・最後まで気づかれなかった)とき、手下の点数(手下が負けた本人のときはもらえない)
 const SCORE_MINION_ONI_WIN := 2
+## 最終ラウンドは、そのラウンドで入る点数(プラスもマイナスも)を全部この倍にする(逆転できるように)
+const FINAL_ROUND_MULT := 2
+## ラウンドの合間の順位: 順位が変わった人の行が入れかわる秒数
+const STANDINGS_SWAP_TIME := 0.5
 ## 1ラウンドに振り向ける回数(「拾う」も1回使う)。追いかけっこ中・勝敗が出た後は数えない
 const LOOKS_PER_ROUND := 2
 ## 外れの振り向き(お手つき)は減点しない。1回でもしたら輪から抜けて、そのラウンドは0点。

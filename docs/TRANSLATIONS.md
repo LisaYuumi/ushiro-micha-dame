@@ -17,7 +17,7 @@
 
 訳さないもの: 人の名前の例(あおい)、書道の字の飾り(友・夢・花)、絵文字。
 
-## 一覧(628)
+## 一覧(634)
 
 | キー(日本語の元の文) | 英語 |
 |---|---|
@@ -338,8 +338,8 @@
 | さいごに、ウソをついた手下はだれか、みんなで投票しよう | Finally, everyone votes on who the lying minion was |
 | 「落ちてないよ」とウソをついた人をクリックして投票! | Click the one who lied "nothing's there" to vote! |
 | 「落ちてないよ」とウソをついた人をタップして投票! | Tap the one who lied "nothing's there" to vote! |
-| 当たり!手下は %s だった。<br>当てると点がもらえるよ | Correct! The minion was %s.<br>Guessing right earns points |
-| 手下は %s だった。<br>当てると点がもらえるよ | The minion was %s.<br>Guessing right earns points |
+| 当たり!手下は %s だった。<br>当てると点がもらえるよ(最終ラウンドは点数2倍!) | Correct! The minion was %s.<br>Guessing right earns points (double points in the final round!) |
+| 手下は %s だった。<br>当てると点がもらえるよ(最終ラウンドは点数2倍!) | The minion was %s.<br>Guessing right earns points (double points in the final round!) |
 | こんどは鬼をやってみよう!<br>鬼は自動で歩くよ | Now try being the oni!<br>The oni walks on its own |
 | Fキーで「フェイク」。<br>落とす音だけ出して、だまそう | Press F to fake:<br>make just the drop sound to trick them |
 | 「フェイク」ボタンで、<br>落とす音だけ出して、だまそう | Tap Fake to make<br>just the drop sound and trick them |
@@ -360,6 +360,12 @@
 | いたずらっ子! | Prankster! |
 | ドクン…うしろを鬼が通っている! | Thump... the oni is right behind you! |
 | ドック | Ba- |
+| 最終ラウンド! | Final Round! |
+| 点数%d倍! | Points x%d! |
+| (%d倍!) |  (x%d!) |
+| 2位と%d点差! | %d points ahead of 2nd! |
+| 1位まであと%d点! | %d points behind 1st! |
+| %d位に上がった! | Up to #%d! |
 | いたずらっ子は何を書きかえた?! | What did the Prankster change?! |
 | 気づかなかった… | Didn't notice... |
 | (あなた) |  (you) |

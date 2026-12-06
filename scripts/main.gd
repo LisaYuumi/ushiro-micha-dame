@@ -407,6 +407,9 @@ func _refresh_round_inner() -> void:
 	_round_start_scores = state.scores.duplicate()
 	_show_round_standings(prev_scores)
 	_round_notes = []
+	# 最終ラウンドの始め: 大きく「最終ラウンド! 点数2倍!」
+	if state.is_final_round() and _tutorial == null and GameConfig.FINAL_ROUND_MULT > 1:
+		hud.show_event(tr("最終ラウンド!"), tr("点数%d倍!") % GameConfig.FINAL_ROUND_MULT, Color(0.85, 0.55, 0.05))
 	touch.set_oni_mode(_i_am_oni())
 	_last_sound = ""
 	# 前のラウンドで開いていた「◯◯に送る」は閉じる
@@ -1246,13 +1249,31 @@ func _show_round_standings(prev_scores: Dictionary) -> void:
 	var ids := []
 	for a in state.actors:
 		ids.append(a.id)
+	# (前のラウンドの並び。上がった人の行が、下から上へ入れかわる動きのため)
+	var prev_ids := ids.duplicate()
+	prev_ids.sort_custom(func(x, y): return int(prev_scores.get(x, 0)) > int(prev_scores.get(y, 0)))
 	ids.sort_custom(func(x, y): return int(state.scores.get(x, 0)) > int(state.scores.get(y, 0)))
 	var rows := []
+	var me_id := state.local_player_id
 	for id in ids:
 		var a := state.get_actor(id)
 		var move := signi(int(before.get(id, now[id])) - int(now[id]))
-		rows.append({"rank": now[id], "name": tr("あなた") if id == state.local_player_id else Locale.actor_name(a.display_name),
-				"score": int(state.scores.get(id, 0)), "move": move, "me": id == state.local_player_id, "color": a.color})
+		var row := {"rank": now[id], "name": tr("あなた") if id == me_id else Locale.actor_name(a.display_name),
+				"score": int(state.scores.get(id, 0)), "move": move, "me": id == me_id, "color": a.color,
+				"prev_index": prev_ids.find(id) if any_prev else ids.find(id)}
+		# 最終ラウンドの前: 自分の行の横に「1位まであと〇点!」(自分が1位なら「2位と〇点差!」)
+		if id == me_id and state.is_final_round():
+			var mine := int(state.scores.get(id, 0))
+			if int(now[id]) == 1:
+				var second: int = -1000000
+				for o in ids:
+					if o != id:
+						second = maxi(second, int(state.scores.get(o, 0)))
+				if second > -1000000:
+					row["gap"] = tr("2位と%d点差!") % (mine - second)
+			else:
+				row["gap"] = tr("1位まであと%d点!") % (int(state.scores.get(ids[0], 0)) - mine)
+		rows.append(row)
 	var sub := tr("次は ラウンド %d: %s") % [state.round_index + 1, state.item_name()]
 	if not _round_notes.is_empty():
 		sub = tr("あなた: %s") % tr("、").join(_round_notes) + "\n" + sub
@@ -1595,10 +1616,10 @@ func _show_event(e: Dictionary) -> void:
 			var at := GameConfig.REVEAL_ARROWS_TIME + GameConfig.REVEAL_DRUM_TIME + GameConfig.REVEAL_SHOW_TIME
 			if me in (e.get("correct", []) as Array):
 				get_tree().create_timer(at).timeout.connect(func() -> void:
-					hud.score_pop("+%d" % GameConfig.SCORE_VOTE_CORRECT, Color(0.1, 0.6, 0.4), tr("手下を当てた!")))
+					hud.score_pop(HudPoints.text(GameConfig.SCORE_VOTE_CORRECT * state.score_mult(), state.score_mult()), Color(0.1, 0.6, 0.4), tr("手下を当てた!")))
 			if me in (e.get("fooled", []) as Array):
 				get_tree().create_timer(at).timeout.connect(func() -> void:
-					hud.score_pop("+%d" % GameConfig.SCORE_MINION_FOOLED, Color(0.6, 0.3, 0.8), tr("だましきった!")))
+					hud.score_pop(HudPoints.text(GameConfig.SCORE_MINION_FOOLED * state.score_mult(), state.score_mult()), Color(0.6, 0.3, 0.8), tr("だましきった!")))
 			_update_help()
 		"stamp":
 			pass # (自分に届いた言葉の光・音・ふるえは、紙飛行機が開いたとき: _on_card_opened)
@@ -1606,12 +1627,12 @@ func _show_event(e: Dictionary) -> void:
 			if e["sender"] == me:
 				# (画面の真ん中には出さず、上の点数の横に小さく「+1」。だれを助けたかは、ラウンドの合間の順位のときに)
 				_update_help()
-				hud.score_pop("+%d" % int(e["points"]), Color(0.1, 0.6, 0.4), tr("%sを助けた!") % _name(e["target"]))
+				hud.score_pop(HudPoints.text(int(e["points"]), state.score_mult()), Color(0.1, 0.6, 0.4), tr("%sを助けた!") % _name(e["target"]))
 				_round_notes.append(tr("%sを助けた +%d") % [_name(e["target"]), int(e["points"])])
 		"deceived":
 			if e["sender"] == me:
 				_update_help()
-				hud.score_pop("+%d" % int(e["points"]), Color(0.6, 0.3, 0.8), tr("だました!"))
+				hud.score_pop(HudPoints.text(int(e["points"]), state.score_mult()), Color(0.6, 0.3, 0.8), tr("だました!"))
 				_round_notes.append(tr("%sをだました +%d") % [_name(e["target"]), int(e["points"])])
 		"stamp_blocked":
 			if e["sender"] == me:

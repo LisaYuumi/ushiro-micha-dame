@@ -127,10 +127,10 @@ func _enter(step: int) -> void:
 			# 4. 点数
 			var any := false
 			for id in _correct:
-				_pop(_pill_above(int(id), "+%d" % GameConfig.SCORE_VOTE_CORRECT, COLOR_GOOD, Color.WHITE, 26, 2.3))
+				_pop(_pill_above(int(id), HudPoints.text(GameConfig.SCORE_VOTE_CORRECT * _state.score_mult(), _state.score_mult()), COLOR_GOOD, Color.WHITE, 26, 2.3))
 				any = true
 			for m in _fooled:
-				_pop(_pill_above(int(m), "+%d " % GameConfig.SCORE_MINION_FOOLED + tr("だましきった!"), COLOR_PURPLE, Color.WHITE, 24, 2.3))
+				_pop(_pill_above(int(m), HudPoints.text(GameConfig.SCORE_MINION_FOOLED * _state.score_mult(), _state.score_mult()) + " " + tr("だましきった!"), COLOR_PURPLE, Color.WHITE, 24, 2.3))
 				any = true
 			if any:
 				AudioDirector.sfx("vote_pon", -4.0)

@@ -406,6 +406,16 @@ func start_round(seed_value: int = -1, player_is_oni: bool = false) -> void:
 	start_match(seed_value, player_is_oni)
 
 
+## 最終ラウンドか(このラウンドで入る点数は FINAL_ROUND_MULT 倍)
+func is_final_round() -> bool:
+	return round_index == GameConfig.ROUNDS_PER_MATCH - 1
+
+
+## このラウンドで入る点数の倍率(最終ラウンドは FINAL_ROUND_MULT 倍。プラスもマイナスも)
+func score_mult() -> int:
+	return GameConfig.FINAL_ROUND_MULT if is_final_round() else 1
+
+
 ## 勝敗が出たあと、次のラウンドへ。負けた人が次の鬼になる。
 ## 最後のラウンドのあとなら試合終了(match_over)。戻り値: 次のラウンドが始まったら true
 func next_round() -> bool:
@@ -2028,6 +2038,7 @@ func _award_help(st: Dictionary, target_id: int) -> void:
 	# お手つきで抜けた人は、このラウンドは0点
 	if points == 0 or _is_out(sender_id):
 		return
+	points *= score_mult()
 	scores[sender_id] = scores.get(sender_id, 0) + points
 	# 点が入ったことは送った本人にだけ知らせる(手下がばれないように)
 	events.append({
@@ -2055,6 +2066,7 @@ func _award_deceive(st: Dictionary, target_id: int) -> void:
 	# お手つきで抜けた人は、このラウンドは0点
 	if points == 0 or _is_out(sender_id):
 		return
+	points *= score_mult()
 	scores[sender_id] = scores.get(sender_id, 0) + points
 	events.append({
 		"type": "deceived",
@@ -2301,7 +2313,7 @@ func close_vote() -> void:
 		if is_minion(target):
 			correct.append(voter)
 			_stat(voter, "vote_correct")
-			scores[voter] = scores.get(voter, 0) + GameConfig.SCORE_VOTE_CORRECT
+			scores[voter] = scores.get(voter, 0) + GameConfig.SCORE_VOTE_CORRECT * score_mult()
 	# 名探偵: 当てた人が投票した人の半分以下のとき、当てた人だけ(みんながだまされる中で見抜いた)
 	if not correct.is_empty() and correct.size() * 2 <= votes.size():
 		for v in correct:
@@ -2328,7 +2340,7 @@ func close_vote() -> void:
 			fooled.append(m)
 			# 投票した全員をだました
 			_stat(m, "minion_deceived", votes.size())
-			scores[m] = scores.get(m, 0) + GameConfig.SCORE_MINION_FOOLED
+			scores[m] = scores.get(m, 0) + GameConfig.SCORE_MINION_FOOLED * score_mult()
 		elif got == votes.size():
 			busted.append(m)
 	result["voting"] = false
@@ -2355,7 +2367,7 @@ func _finish(winner_id: int, loser_id: int, reason: String) -> void:
 	result = {"winner": winner_id, "loser": loser_id, "reason": reason}
 	match reason:
 		"sat":
-			scores[winner_id] += GameConfig.SCORE_ONI_SAT
+			scores[winner_id] += GameConfig.SCORE_ONI_SAT * score_mult()
 			_stat(winner_id, "escaped")
 			# あと一歩: 追いかけた人が、あと少しで追いつけた
 			if loser_id >= 0 and chaser_gap_m() / GameConfig.CHASE_SPEED <= Titles.SO_CLOSE_SECONDS:
@@ -2375,13 +2387,13 @@ func _finish(winner_id: int, loser_id: int, reason: String) -> void:
 			if _drop_mona:
 				_stat(loser_id, "mona_missed")
 		"touched":
-			scores[winner_id] += GameConfig.SCORE_CHASER_TOUCHED
+			scores[winner_id] += GameConfig.SCORE_CHASER_TOUCHED * score_mult()
 			_stat(winner_id, "touched")
 			_stat(loser_id, "oni_caught")
 			if int(_chase_slips.get(winner_id, 0)) == 0:
 				_stat(winner_id, "clean_catch")
 	if loser_id >= 0:
-		scores[loser_id] += GameConfig.SCORE_LOSE
+		scores[loser_id] += GameConfig.SCORE_LOSE * score_mult()
 	# 表示中のスタンプは、ここで消える(「まだ平気」の点もここで決まる)
 	_clear_stamps(true)
 	# 鬼が勝ったら、手下にも点(手下が負けた本人のとき・お手つきで抜けたときはもらえない)
@@ -2390,7 +2402,7 @@ func _finish(winner_id: int, loser_id: int, reason: String) -> void:
 	for m in minion_ids:
 		var got: bool = (reason == "sat" or reason == "missed" or reason == "all_out") and m != loser_id and not _is_out(m)
 		if got:
-			scores[m] += GameConfig.SCORE_MINION_ONI_WIN
+			scores[m] += GameConfig.SCORE_MINION_ONI_WIN * score_mult()
 			minion_bonus = true
 		bonuses[m] = got
 	result["minion"] = minion_id

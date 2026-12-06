@@ -244,9 +244,9 @@ func _go(step: String) -> void:
 		"revealed":
 			var who: String = _main._name(MINION_ID)
 			if _my_vote_was_right:
-				_say(tr("当たり!手下は %s だった。\n当てると点がもらえるよ") % who, true)
+				_say(tr("当たり!手下は %s だった。\n当てると点がもらえるよ(最終ラウンドは点数2倍!)") % who, true)
 			else:
-				_say(tr("手下は %s だった。\n当てると点がもらえるよ") % who, true)
+				_say(tr("手下は %s だった。\n当てると点がもらえるよ(最終ラウンドは点数2倍!)") % who, true)
 		"oni_intro":
 			_scene(true)
 			s.script_round(s.seat_angle(0) + 0.4, -1, -1)
