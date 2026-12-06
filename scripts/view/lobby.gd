@@ -20,6 +20,10 @@ signal language_pressed
 signal profile_changed
 ## 待合室で、ホストが人数か舞台を変えた(main が参加者に知らせる)
 signal room_changed
+## 「鬼やりたい!🙋」を押した(みんなで遊ぶ。Profile.oni_want が変わった)
+signal oni_want_changed
+## テストメニューの「この設定で始める」: {"event", "role", "players", "rounds", "mirage"}
+signal test_start_pressed(cfg: Dictionary)
 
 ## 遊ぶ人数(鬼をふくむ全員の数)。ひとりで遊ぶとき・部屋を作るときに使う(前回の数を覚えておく)
 var players: int = GameConfig.PLAYER_COUNT_DEFAULT
@@ -76,6 +80,20 @@ var _wait_stage_icon: StageIcon
 var _wait_stage_label: Label
 ## 入口の「あそびかた」と、はじめての人への吹き出し
 var _tutorial_button: Button
+## ラウンド数のボタン(準備画面・待合室): [[3のボタン, 5のボタン], ...]
+var _rounds_buttons: Array = []
+var _oni_first_button: Button
+var _oni_want_buttons: Array[Button] = []
+## 待合室のメンバー一覧(ホスト/参加者)と、参加者に見せるラウンド数
+var _host_members: Label
+var _wait_members: Label
+var _wait_rounds: Label
+## テストメニュー(隠し)
+var _ver_taps := 0
+var _ver_tap_at := 0
+var _test := {"event": "mirage", "role": "", "players": GameConfig.PLAYER_COUNT_DEFAULT, "rounds": 1, "mirage": ""}
+var _test_labels := {}
+var _test_mirage_row: Control
 var _tutorial_bubble: Control
 
 const TOP_H := 92.0
@@ -105,6 +123,8 @@ func _ready() -> void:
 	_build_host_room()
 	_build_guest_wait()
 	_build_settings()
+	if GameConfig.TEST_MENU_ENABLED:
+		_build_test_menu()
 
 	_status = _label("", 24)
 	_status.anchor_left = 0.0
@@ -329,24 +349,36 @@ func _build_setup() -> void:
 	_preview_holder_setup.add_child(_acc_preview)
 	# 右半分: 名前・色・きせかえ、その下に遊び方ごとのボタン
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 10)
+	col.add_theme_constant_override("separation", 8)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	body.add_child(col)
 	_build_name_row(col)
 	_build_color_row(col)
-	col.add_child(_button("きせかえ ▶", func() -> void: _show("acc"), Vector2(0, 58)))
+	col.add_child(_button("きせかえ ▶", func() -> void: _show("acc"), Vector2(0, 54)))
 	var spacer := Control.new()
 	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(spacer)
 	# ひとりで遊ぶ: 人数・舞台・スタート
 	_solo_box = VBoxContainer.new()
-	_solo_box.add_theme_constant_override("separation", 10)
+	_solo_box.add_theme_constant_override("separation", 8)
 	col.add_child(_solo_box)
 	_build_players_row(_solo_box)
 	_build_stage_row(_solo_box)
-	var start := _button("スタート", func() -> void: solo_pressed.emit(), Vector2(0, 88), true)
+	# ラウンド数と「最初に鬼をやる」は1行に
+	var orow := HBoxContainer.new()
+	orow.add_theme_constant_override("separation", 10)
+	_solo_box.add_child(orow)
+	_build_rounds_row(orow)
+	_oni_first_button = _button("", func() -> void:
+		Profile.oni_first = not Profile.oni_first
+		Profile.save()
+		_update_oni_buttons(), Vector2(0, 54))
+	_oni_first_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	orow.add_child(_oni_first_button)
+	_update_oni_buttons()
+	var start := _button("スタート", func() -> void: solo_pressed.emit(), Vector2(0, 74), true)
 	UiStyle.button(start, true, 40)
 	_solo_box.add_child(start)
 	# みんなで遊ぶ: 部屋を作る・部屋に入る(人数と舞台は、部屋を作った人が待合室で選ぶ)
@@ -418,7 +450,7 @@ func _build_players_row(parent: VBoxContainer) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	parent.add_child(row)
-	var minus := _button("−", func() -> void: _change_players(-1), Vector2(80, 64))
+	var minus := _button("−", func() -> void: _change_players(-1), Vector2(80, 56))
 	row.add_child(minus)
 	var mid := PanelContainer.new()
 	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -429,7 +461,7 @@ func _build_players_row(parent: VBoxContainer) -> void:
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	mid.add_child(l)
 	row.add_child(mid)
-	var plus := _button("+", func() -> void: _change_players(1), Vector2(80, 64))
+	var plus := _button("+", func() -> void: _change_players(1), Vector2(80, 56))
 	row.add_child(plus)
 	_players_labels.append(l)
 	_players_minus.append(minus)
@@ -442,7 +474,7 @@ func _build_stage_row(parent: VBoxContainer) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	parent.add_child(row)
-	row.add_child(_button("<", func() -> void: _step_stage(-1), Vector2(80, 72)))
+	row.add_child(_button("<", func() -> void: _step_stage(-1), Vector2(80, 60)))
 	var mid := PanelContainer.new()
 	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -453,7 +485,7 @@ func _build_stage_row(parent: VBoxContainer) -> void:
 	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	mid.add_child(inner)
 	var icon := StageIcon.new()
-	icon.custom_minimum_size = Vector2(84, 56)
+	icon.custom_minimum_size = Vector2(72, 48)
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	inner.add_child(icon)
 	var l := UiStyle.label("", 30, GameConfig.COLOR_INK)
@@ -461,7 +493,7 @@ func _build_stage_row(parent: VBoxContainer) -> void:
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	inner.add_child(l)
 	row.add_child(mid)
-	row.add_child(_button(">", func() -> void: _step_stage(1), Vector2(80, 72)))
+	row.add_child(_button(">", func() -> void: _step_stage(1), Vector2(80, 60)))
 	_stage_labels.append(l)
 	_stage_icons.append(icon)
 	_update_stage_button()
@@ -736,11 +768,18 @@ func _build_host_room() -> void:
 	m.offset_left = 260
 	m.offset_right = -260
 	m.add_child(col)
-	_host_info = _label("", 28)
+	_host_info = _label("", 24)
 	col.add_child(_host_info)
+	_host_members = _label("", 22)
+	col.add_child(_host_members)
 	_build_players_row(col)
 	_build_stage_row(col)
-	var start := _button("スタート", func() -> void: start_pressed.emit(), Vector2(0, 100), true)
+	var orow := HBoxContainer.new()
+	orow.add_theme_constant_override("separation", 10)
+	col.add_child(orow)
+	_build_rounds_row(orow)
+	orow.add_child(_oni_want_button())
+	var start := _button("スタート", func() -> void: start_pressed.emit(), Vector2(0, 90), true)
 	UiStyle.button(start, true, 40)
 	col.add_child(start)
 
@@ -749,6 +788,7 @@ func _build_host_room() -> void:
 func show_host(code: String, joined: int) -> void:
 	_show("host")
 	_host_info.text = tr("合言葉: %s\n入っている人: %d人(あなたをふくむ)\n足りない席はボットが座ります") % [code, joined]
+	_update_oni_buttons()
 
 
 # --- 参加者の待ち画面(ホストが選んだ舞台も見える) ---
@@ -780,12 +820,25 @@ func _build_guest_wait() -> void:
 	srow.add_child(_wait_stage_label)
 	_wait_stage_icon.visible = false
 	_wait_stage_label.visible = false
+	_wait_rounds = _label("", 26)
+	_wait_rounds.visible = false
+	col.add_child(_wait_rounds)
+	_wait_members = _label("", 22)
+	col.add_child(_wait_members)
+	var wb := _oni_want_button()
+	wb.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	wb.custom_minimum_size = Vector2(320, 64)
+	col.add_child(wb)
 
 
 ## 参加者: ホストがスタートするのを待つ(stage: ホストが選んだ舞台。"" なら出さない)
-func show_waiting(text: String, stage: String = "") -> void:
+func show_waiting(text: String, stage: String = "", rounds: int = 0) -> void:
 	_show("wait")
 	_wait_info.text = text
+	_wait_rounds.visible = rounds > 0
+	if rounds > 0:
+		_wait_rounds.text = tr("ラウンド: %d") % rounds
+	_update_oni_buttons()
 	_wait_stage_icon.visible = stage != ""
 	_wait_stage_label.visible = stage != ""
 	if stage != "":
@@ -812,10 +865,206 @@ func _build_settings() -> void:
 	_volume_panel = VolumePanel.new()
 	col.add_child(_volume_panel)
 	# どのバージョンか(古いページが残っていないか確かめる用)
-	var ver := _label("ver. " + BuildInfo.ID, 20)
+	# (テストメニューがオンなら、ここを続けて TEST_MENU_TAPS 回タップするとテストメニューが開く)
+	var ver := Button.new()
+	ver.text = "ver. " + BuildInfo.ID
+	ver.flat = true
+	ver.focus_mode = Control.FOCUS_NONE
 	ver.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
-	ver.add_theme_color_override("font_color", GameConfig.COLOR_INK.lightened(0.3))
+	ver.add_theme_font_override("font", HudFont.get_font())
+	ver.add_theme_font_size_override("font_size", 20)
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		ver.add_theme_color_override(c, GameConfig.COLOR_INK.lightened(0.3))
+	for st in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+		ver.add_theme_stylebox_override(st, StyleBoxEmpty.new())
+	ver.pressed.connect(_on_version_tap)
+	_buttons.append(ver)
 	col.add_child(ver)
+
+
+# --- ラウンド数・最初の鬼 ---
+
+## 「ラウンド: [3] [5]」(選んでいるほうがオレンジ)。ひとりの準備画面と、ホストの待合室
+func _build_rounds_row(parent: Container) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	parent.add_child(row)
+	var l := _label("ラウンド:", 24)
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	row.add_child(l)
+	var pair := []
+	for n in GameConfig.ROUNDS_CHOICES:
+		var k: int = n
+		var b := _button(str(k), func() -> void: _set_rounds(k), Vector2(64, 54))
+		b.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		row.add_child(b)
+		pair.append(b)
+	_rounds_buttons.append(pair)
+	_update_rounds_buttons()
+
+
+func _set_rounds(n: int) -> void:
+	Profile.rounds = Profile.clean_rounds(n)
+	Profile.save()
+	_update_rounds_buttons()
+	room_changed.emit()
+
+
+func _update_rounds_buttons() -> void:
+	for pair in _rounds_buttons:
+		for i in (pair as Array).size():
+			var b: Button = pair[i]
+			UiStyle.button(b, GameConfig.ROUNDS_CHOICES[i] == Profile.rounds, 28)
+
+
+## 「鬼やりたい!🙋」(みんなで遊ぶ。押すと名札に🙋。もう一度押すと取り消し)
+func _oni_want_button() -> Button:
+	var b := _button("鬼やりたい!🙋", func() -> void:
+		Profile.oni_want = not Profile.oni_want
+		_update_oni_buttons()
+		oni_want_changed.emit(), Vector2(0, 58))
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_oni_want_buttons.append(b)
+	return b
+
+
+func _update_oni_buttons() -> void:
+	if _oni_first_button:
+		_oni_first_button.text = ("☑ " if Profile.oni_first else "☐ ") + tr("最初に鬼をやる")
+		UiStyle.button(_oni_first_button, Profile.oni_first, 24)
+	for b in _oni_want_buttons:
+		UiStyle.button(b, Profile.oni_want, 24)
+
+
+## 待合室のメンバー一覧: [{"name", "want"}]。🙋は「鬼やりたい!」を押している人
+func set_members(list: Array) -> void:
+	var parts := []
+	for m in list:
+		parts.append(str(m.get("name", "?")) + ("🙋" if m.get("want", false) else ""))
+	var t := tr("メンバー: %s") % tr("・").join(parts) if not parts.is_empty() else ""
+	if _host_members:
+		_host_members.text = t
+	if _wait_members:
+		_wait_members.text = t
+
+
+# --- テストメニュー(隠し。GameConfig.TEST_MENU_ENABLED のときだけ) ---
+const TEST_EVENTS := ["blackout", "teacher", "prankster", "mirage", "none"]
+const TEST_ROLES := ["", "oni", "minion", "normal"]
+const TEST_MIRAGE := ["", "real", "fake"]
+
+
+## ⚙のバージョンの表示を、続けて TEST_MENU_TAPS 回タップしたら開く
+func _on_version_tap() -> void:
+	if not GameConfig.TEST_MENU_ENABLED:
+		return
+	var now := Time.get_ticks_msec()
+	_ver_taps = _ver_taps + 1 if now - _ver_tap_at <= int(GameConfig.TEST_MENU_TAP_GAP * 1000.0) else 1
+	_ver_tap_at = now
+	if _ver_taps >= GameConfig.TEST_MENU_TAPS:
+		_ver_taps = 0
+		_test["players"] = players
+		_update_test_menu()
+		_show("test")
+
+
+static func test_event_name(k: String) -> String:
+	match k:
+		"blackout":
+			return "停電"
+		"teacher":
+			return "先生の見回り"
+		"prankster":
+			return "いたずらっ子"
+		"mirage":
+			return "蜃気楼"
+	return "イベントなし"
+
+
+static func test_role_name(k: String) -> String:
+	match k:
+		"oni":
+			return "鬼"
+		"minion":
+			return "手下"
+		"normal":
+			return "ふつう(座っている人)"
+	return "おまかせ"
+
+
+static func test_mirage_name(k: String) -> String:
+	match k:
+		"real":
+			return "本物が見える人"
+		"fake":
+			return "蜃気楼チーム"
+	return "おまかせ"
+
+
+func _build_test_menu() -> void:
+	var s := _new_screen("test")
+	_top_bar(s, "テストメニュー", func() -> void: _show("settings"))
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var m := _body(s)
+	m.offset_left = 200
+	m.offset_right = -200
+	m.add_child(col)
+	_test_row(col, "イベント", "event", func(d: int) -> void: _test_cycle("event", TEST_EVENTS, d))
+	_test_row(col, "自分の役", "role", func(d: int) -> void: _test_cycle("role", TEST_ROLES, d))
+	_test_mirage_row = _test_row(col, "蜃気楼", "mirage", func(d: int) -> void: _test_cycle("mirage", TEST_MIRAGE, d))
+	_test_row(col, "人数", "players", func(d: int) -> void:
+		_test["players"] = clampi(int(_test["players"]) + d, GameConfig.PLAYER_COUNT_MIN, GameConfig.PLAYER_COUNT_MAX)
+		_update_test_menu())
+	_test_row(col, "ラウンド数", "rounds", func(d: int) -> void:
+		_test["rounds"] = clampi(int(_test["rounds"]) + d, 1, Items.WEIGHTS.size())
+		_update_test_menu())
+	var start := _button("この設定で始める", func() -> void: test_start_pressed.emit(_test.duplicate()), Vector2(0, 80), true)
+	UiStyle.button(start, true, 32)
+	col.add_child(start)
+	_update_test_menu()
+
+
+## 1行: 「名前  [<]  値  [>]」
+func _test_row(parent: VBoxContainer, title: String, key: String, step: Callable) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	parent.add_child(row)
+	var t := _label(title, 24)
+	t.custom_minimum_size = Vector2(170, 0)
+	t.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(t)
+	row.add_child(_button("<", func() -> void: step.call(-1), Vector2(70, 56)))
+	var mid := PanelContainer.new()
+	mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	mid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mid.add_theme_stylebox_override("panel", UiStyle.box(GameConfig.COLOR_PAPER, false, 14, 3))
+	var l := UiStyle.label("", 26, GameConfig.COLOR_INK)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	mid.add_child(l)
+	row.add_child(mid)
+	row.add_child(_button(">", func() -> void: step.call(1), Vector2(70, 56)))
+	_test_labels[key] = l
+	return row
+
+
+func _test_cycle(key: String, list: Array, d: int) -> void:
+	_test[key] = list[posmod(list.find(_test[key]) + d, list.size())]
+	_update_test_menu()
+
+
+func _update_test_menu() -> void:
+	if _test_labels.is_empty():
+		return
+	(_test_labels["event"] as Label).text = tr(test_event_name(_test["event"]))
+	(_test_labels["role"] as Label).text = tr(test_role_name(_test["role"]))
+	(_test_labels["mirage"] as Label).text = tr(test_mirage_name(_test["mirage"]))
+	(_test_labels["players"] as Label).text = tr("%d人") % int(_test["players"])
+	(_test_labels["rounds"] as Label).text = tr("%dラウンド") % int(_test["rounds"])
+	_test_mirage_row.visible = _test["event"] == "mirage"
 
 
 # --- 名前・色・小物・言葉 ---
@@ -1025,6 +1274,8 @@ func refresh_texts() -> void:
 	_update_players_button()
 	_update_stage_button()
 	_update_words()
+	_update_oni_buttons()
+	_update_test_menu()
 	if _screen == "setup":
 		_setup_title.text = tr("ひとりで遊ぶ") if _setup_mode == "solo" else tr("みんなで遊ぶ")
 

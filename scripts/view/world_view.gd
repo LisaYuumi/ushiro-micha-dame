@@ -2604,7 +2604,7 @@ const COLOR_SHOE_RUBBER := Color("3F86F0")
 
 
 func _build_handkerchief(state: GameState) -> void:
-	var index := clampi(state.round_index, 0, ITEM_SHAPES.size() - 1)
+	var index := clampi(state.item_index(), 0, ITEM_SHAPES.size() - 1)
 	var shape: Array = ITEM_SHAPES[index]
 	var size: Vector3 = shape[0]
 	_handkerchief = Node3D.new()
@@ -2669,7 +2669,7 @@ func _build_sounds(state: GameState) -> void:
 
 	# 落とし物の音は、そのラウンドの落とし物の音(本物もフェイクも同じ)
 	_drop_player = Sfx.player_3d(self, GameConfig.DROP_VOLUME_DB, GameConfig.DROP_SOUND_RANGE)
-	var drop_name := ("drop_beach_%d" if _beach else ("drop_night_%d" if _night else "drop_%d")) % clampi(state.round_index, 0, 4)
+	var drop_name := ("drop_beach_%d" if _beach else ("drop_night_%d" if _night else "drop_%d")) % clampi(state.item_index(), 0, 4)
 	_drop_player.stream = Sfx.get_stream(drop_name)
 
 	# 場所のある効果音(振り向く・お手つき・拾う・転ぶなど)

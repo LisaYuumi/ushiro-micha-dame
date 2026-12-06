@@ -92,19 +92,36 @@ func _ready() -> void:
 	net.connected_to_host.connect(func() -> void:
 		net.send_profile(Profile.to_dict())
 		lobby.show_waiting(tr("つながりました! ホストがスタートするのを待っています")))
-	net.profile_received.connect(func(pid: int, p: Dictionary) -> void: _peer_profile[pid] = p)
+	net.profile_received.connect(func(pid: int, p: Dictionary) -> void:
+		_peer_profile[pid] = p
+		# (待合室: 名前や「鬼やりたい!🙋」が変わったら、みんなに送り直す)
+		if mode == Mode.LOBBY and net.is_host:
+			_on_peers_changed(multiplayer.get_peers())
+		elif mode == Mode.HOST:
+			_refresh_oni_wants())
 	net.lobby_received.connect(_on_lobby_info)
 	net.snapshot_received.connect(_on_snapshot)
 	net.events_received.connect(_on_net_events)
 	net.command_received.connect(_on_remote_command)
 	net.host_lost.connect(_on_host_lost)
 	lobby.tutorial_pressed.connect(start_tutorial)
+	# 「鬼やりたい!🙋」: 参加者はホストに送る。ホストは待合室のみんなに送り直す
+	lobby.oni_want_changed.connect(func() -> void:
+		if net.is_online and not net.is_host:
+			net.send_profile(Profile.to_dict())
+		elif net.is_host and mode == Mode.LOBBY:
+			_on_peers_changed(multiplayer.get_peers()))
+	lobby.test_start_pressed.connect(start_test)
 	# 待合室でホストが人数・舞台を変えた: 席の数を変えて、参加者にも舞台を知らせる
 	lobby.room_changed.connect(func() -> void:
 		if mode == Mode.LOBBY and net.is_host:
 			_seats = lobby.players - 1
 			_on_peers_changed(multiplayer.get_peers()))
-	if DisplayServer.get_name() == "headless":
+	# テスト: URL の ?test=mirage&role=normal&rounds=1(Web)や、コマンドラインの -- test=mirage でも、すぐその試合
+	var tcfg := _test_cfg_from_args()
+	if not tcfg.is_empty():
+		start_test.call_deferred(tcfg)
+	elif DisplayServer.get_name() == "headless":
 		# 自動チェックのときは、すぐひとりで始める
 		_on_solo()
 
@@ -134,6 +151,10 @@ func start_tutorial() -> void:
 func tutorial_scene(player_oni: bool) -> void:
 	state.stage = "classroom"
 	state.custom_bot_names = []
+	state.test_mode = false
+	_test_cfg = {}
+	hud.set_test_badge(false)
+	state.rounds_per_match = GameConfig.ROUNDS_PER_MATCH
 	state.start_match(Tutorial.SEED, player_oni, Tutorial.SEAT_COUNT, Profile.player_name, Profile.color, Profile.accessories)
 	_apply_stamp_words(true)
 	# 手下のお知らせなどは出さない(台本で決める)
@@ -170,6 +191,9 @@ func back_to_lobby() -> void:
 	if _reveal and is_instance_valid(_reveal):
 		_reveal.queue_free()
 	_reveal = null
+	_test_cfg = {}
+	state.test_mode = false
+	hud.set_test_badge(false)
 	state.start_match(-1, false)
 	_refresh_round()
 	lobby.visible = true
@@ -177,6 +201,8 @@ func back_to_lobby() -> void:
 
 func _on_solo() -> void:
 	_seats = lobby.players - 1
+	_player_is_oni = Profile.oni_first
+	_test_cfg = {}
 	mode = Mode.SOLO
 	lobby.visible = false
 	cmds = state
@@ -189,14 +215,18 @@ var _lobby_ui_hidden := false
 func _on_host() -> void:
 	_seats = lobby.players - 1
 	mode = Mode.LOBBY
+	Profile.oni_want = false
+	_prev_oni_keys = []
 	net.host_room()
 	lobby.show_host(tr("(作成中)"), 1)
+	lobby.set_members(_lobby_members([]))
 	net.status_changed.connect(func(_t: String) -> void:
 		if net.is_host and mode == Mode.LOBBY:
 			lobby.show_host(net.room_code, 1 + multiplayer.get_peers().size()))
 
 
 func _on_join(code: String) -> void:
+	Profile.oni_want = false
 	net.join_room(code)
 	lobby.show_waiting(tr("部屋 %s をさがしています…") % code)
 
@@ -205,8 +235,11 @@ func _on_peers_changed(peer_ids: Array) -> void:
 	if mode == Mode.LOBBY:
 		# スタート前: 入れるのは席と鬼をあわせた人数まで
 		lobby.show_host(net.room_code, 1 + peer_ids.size())
+		var members := _lobby_members(peer_ids)
+		lobby.set_members(members)
 		for pid in peer_ids:
-			net.send_lobby(pid, {"started": false, "players": 1 + peer_ids.size(), "stage": Profile.stage})
+			net.send_lobby(pid, {"started": false, "players": 1 + peer_ids.size(), "stage": Profile.stage,
+					"rounds": Profile.rounds, "members": members})
 	elif mode == Mode.HOST:
 		# 試合中に入ってきた人: 次の試合から参加できる
 		for pid in peer_ids:
@@ -223,9 +256,80 @@ func _on_peers_changed(peer_ids: Array) -> void:
 				hud.show_message(tr("%s が抜けたのでボットが代わります") % (Locale.actor_name(a.display_name) if a else "?"), Color(0.3, 0.3, 0.3), 2.0)
 
 
-## ホストが「スタート」: 人は id 0(ホスト)から順に、残りはボット。最初の鬼は人からランダム
+## 待合室のメンバー: [{"name", "want"}](ホストが先頭)
+func _lobby_members(peer_ids: Array) -> Array:
+	var out := [{"name": Profile.player_name, "want": Profile.oni_want}]
+	for pid in peer_ids:
+		var prof: Dictionary = _peer_profile.get(pid, {})
+		out.append({"name": Profile.clean_name(str(prof.get("name", tr("プレイヤー")))), "want": bool(prof.get("oni_want", false))})
+	return out
+
+
+## 前の試合で鬼をやった人(ホストは "host"、参加者は通信の peer id)。最初の鬼を決めるときに、やっていない人を優先する
+var _prev_oni_keys: Array = []
+
+
+## 最初の鬼を決める: 「鬼やりたい!🙋」の人から。何人もいたら前の試合で鬼をやっていない人を優先、それでも何人もいたらランダム。
+## だれもいなければ、前の試合で鬼をやっていない人からランダム(全員やっていたら全員から)。
+## humans: 人の登場人物の id/keys: id -> "host" か peer id/wants: 🙋の人の id
+static func pick_first_oni(humans: Array, keys: Dictionary, wants: Array, prev_keys: Array) -> int:
+	var pool: Array = humans.filter(func(x): return x in wants)
+	if pool.is_empty():
+		pool = humans.duplicate()
+	var fresh: Array = pool.filter(func(x): return not (keys.get(x, x) in prev_keys))
+	if not fresh.is_empty():
+		pool = fresh
+	return pool[randi_range(0, pool.size() - 1)]
+
+
+## 「鬼やりたい!🙋」の人(登場人物の id)を state.oni_wants に入れる(試合が終わったあとの画面の名札の🙋。参加者にも送る)
+func _refresh_oni_wants() -> void:
+	var ids := []
+	if mode == Mode.SOLO:
+		if Profile.oni_first:
+			ids.append(state.local_player_id)
+	else:
+		if Profile.oni_want:
+			ids.append(0)
+		for pid in _peer_actor:
+			if bool((_peer_profile.get(pid, {}) as Dictionary).get("oni_want", false)):
+				ids.append(_peer_actor[pid])
+	state.oni_wants = ids
+
+
+## 試合が終わったあとの画面の「鬼やりたい!🙋」(ひとりのときは「最初に鬼をやる」と同じ)
+func _toggle_oni_want() -> void:
+	if mode == Mode.SOLO:
+		Profile.oni_first = not Profile.oni_first
+		Profile.save()
+		_player_is_oni = Profile.oni_first
+		_refresh_oni_wants()
+		return
+	Profile.oni_want = not Profile.oni_want
+	if mode == Mode.GUEST:
+		net.send_profile(Profile.to_dict())
+		# (ホストから届くまで待たずに、自分の名札の🙋をすぐ変える)
+		var me := state.local_player_id
+		if Profile.oni_want and not (me in state.oni_wants):
+			state.oni_wants.append(me)
+		elif not Profile.oni_want:
+			state.oni_wants.erase(me)
+	else:
+		_refresh_oni_wants()
+
+
+## ホストが「スタート」: 人は id 0(ホスト)から順に、残りはボット。最初の鬼は pick_first_oni
 func _on_host_start() -> void:
 	var peers := multiplayer.get_peers()
+	# 前の試合(試合のあとの「もう一度あそぶ」)で鬼をやった人を覚えておく
+	if mode == Mode.HOST and not state.match_stats.is_empty():
+		var key_of := {0: "host"}
+		for pid in _peer_actor:
+			key_of[_peer_actor[pid]] = pid
+		_prev_oni_keys = []
+		for id in state.match_stats:
+			if int((state.match_stats[id] as Dictionary).get("oni_rounds", 0)) > 0 and key_of.has(id):
+				_prev_oni_keys.append(key_of[id])
 	var max_humans := _seats + 1
 	_peer_actor.clear()
 	var humans := [0]
@@ -246,9 +350,19 @@ func _on_host_start() -> void:
 			colors[next_id] = c
 		accs[next_id] = Accessories.clean(prof.get("acc", {}))
 		next_id += 1
-	var first_oni: int = humans[randi_range(0, humans.size() - 1)]
+	var keys := {0: "host"}
+	var wants := []
+	if Profile.oni_want:
+		wants.append(0)
+	for pid in _peer_actor:
+		keys[_peer_actor[pid]] = pid
+		if bool((_peer_profile.get(pid, {}) as Dictionary).get("oni_want", false)):
+			wants.append(_peer_actor[pid])
+	var first_oni: int = pick_first_oni(humans, keys, wants, _prev_oni_keys)
 	state.stage = Profile.stage
 	state.custom_bot_names = Profile.active_bot_names()
+	state.test_mode = false
+	state.rounds_per_match = Profile.rounds
 	state.start_match_custom(-1, humans, first_oni, names, true, _seats, colors, accs)
 	mode = Mode.HOST
 	_apply_stamp_words(true)
@@ -258,6 +372,7 @@ func _on_host_start() -> void:
 	lobby.visible = false
 	for pid in _peer_actor:
 		net.send_lobby(pid, {"started": true, "your_id": _peer_actor[pid]})
+	_refresh_oni_wants()
 	_refresh_round()
 	_snapshot_left = 0.0
 
@@ -278,7 +393,9 @@ func _on_lobby_info(info: Dictionary) -> void:
 		lobby.show_waiting(tr("つながりました! いまは試合中です。\n次の試合から参加できます(ホストが新しい試合を始めるまで待ってください)"))
 	else:
 		lobby.show_waiting(tr("つながりました! いま %d人。ホストがスタートするのを待っています") % info.get("players", 0),
-				Items.clean_stage(str(info.get("stage", ""))) if info.has("stage") else "")
+				Items.clean_stage(str(info.get("stage", ""))) if info.has("stage") else "", Profile.clean_rounds(int(info.get("rounds", 0))) if info.has("rounds") else 0)
+		if info.has("members"):
+			lobby.set_members(info["members"])
 
 
 func _on_host_lost() -> void:
@@ -338,6 +455,7 @@ func _on_remote_command(peer_id: int, cmd: String, args: Array) -> void:
 			_check_prank_done()
 
 
+
 # --- 試合 ---
 
 func _i_am_oni() -> bool:
@@ -361,14 +479,121 @@ func _resolve_next_stage() -> void:
 
 func _start_round() -> void:
 	_resolve_next_stage()
+	# 試合のあとの画面で選んだラウンド数(ロビーの設定にも覚える)
+	if state.next_rounds > 0:
+		if not _test_cfg.is_empty():
+			_test_cfg["rounds"] = state.next_rounds
+		else:
+			Profile.rounds = Profile.clean_rounds(state.next_rounds)
+			Profile.save()
+		state.next_rounds = 0
 	if mode == Mode.HOST:
 		_on_host_start()
 		return
+	if not _test_cfg.is_empty():
+		start_test(_test_cfg)
+		return
 	state.stage = Profile.stage
 	state.custom_bot_names = Profile.active_bot_names()
+	state.test_mode = false
+	hud.set_test_badge(false)
+	state.rounds_per_match = Profile.rounds
 	state.start_match(-1, _player_is_oni, _seats, Profile.player_name, Profile.color, Profile.accessories)
+	_refresh_oni_wants()
 	_apply_stamp_words(true)
 	_refresh_round()
+
+
+# --- テストの試合(GameConfig.TEST_MENU_ENABLED のときだけ。テストメニュー/URL の ?test=) ---
+## いまのテストの設定(「もう一度あそぶ」でも同じ設定。ロビーにもどったら消す)
+var _test_cfg: Dictionary = {}
+## URL・コマンドラインのイベントの名前 -> 中のイベントの名前
+const TEST_EVENT_NAMES := {"blackout": "blackout", "teacher": "teacher", "prank": "prankster", "prankster": "prankster", "mirage": "mirage", "none": "none"}
+
+
+## テストの設定を URL(Web: ?test=prank&role=normal&rounds=1)かコマンドライン(-- test=prank role=normal)から読む。
+## なければ・名前がまちがっていたら {}(ふつうのロビー)
+func _test_cfg_from_args() -> Dictionary:
+	if not GameConfig.TEST_MENU_ENABLED:
+		return {}
+	var q := {}
+	if OS.has_feature("web"):
+		var search = JavaScriptBridge.eval("window.location.search", true)
+		for part in str(search if search != null else "").trim_prefix("?").split("&", false):
+			var kv := part.split("=")
+			q[kv[0].uri_decode()] = kv[1].uri_decode() if kv.size() > 1 else ""
+	for a in OS.get_cmdline_user_args():
+		var kv := str(a).trim_prefix("--").split("=")
+		q[kv[0]] = kv[1] if kv.size() > 1 else ""
+	return parse_test_query(q)
+
+
+## {"test": "mirage", "role": "normal", "rounds": "1", "players": "8", "mirage": "real"} -> テストの設定。まちがいは {}
+static func parse_test_query(q: Dictionary) -> Dictionary:
+	var ev := str(q.get("test", "")).to_lower()
+	if not TEST_EVENT_NAMES.has(ev):
+		return {}
+	var cfg := {"event": TEST_EVENT_NAMES[ev], "role": "", "rounds": 1, "players": Profile.players, "mirage": ""}
+	if q.has("role"):
+		var r := str(q["role"]).to_lower()
+		if not (r in ["oni", "minion", "normal"]):
+			return {}
+		cfg["role"] = r
+	if q.has("rounds"):
+		if not str(q["rounds"]).is_valid_int():
+			return {}
+		cfg["rounds"] = clampi(int(q["rounds"]), 1, Items.WEIGHTS.size())
+	if q.has("players") and str(q["players"]).is_valid_int():
+		cfg["players"] = clampi(int(q["players"]), GameConfig.PLAYER_COUNT_MIN, GameConfig.PLAYER_COUNT_MAX)
+	if q.has("mirage"):
+		var mv := str(q["mirage"]).to_lower()
+		if not (mv in ["real", "fake"]):
+			return {}
+		cfg["mirage"] = mv
+	return cfg
+
+
+## イベントが起きる舞台(今の舞台で起きるならそのまま。起きなければ、起きる舞台の最初のもの)
+static func stage_for_event(ev: String, current: String) -> String:
+	if ev == "none" or ev == "":
+		return current
+	var ok := func(st: String) -> bool:
+		var list: Array = GameConfig.EVENTS_BY_STAGE.get(st, [])
+		return ev in list and not (ev in GameConfig.EVENTS_OFF)
+	if ok.call(current):
+		return current
+	for st in Items.STAGES:
+		if ok.call(st):
+			return st
+	return current
+
+
+## テストの試合を始める(ひとりで遊ぶ)。cfg: {"event", "role", "players", "rounds", "mirage"}
+func start_test(cfg: Dictionary) -> void:
+	if not GameConfig.TEST_MENU_ENABLED or mode == Mode.HOST or mode == Mode.GUEST:
+		return
+	if _tutorial:
+		return
+	_test_cfg = cfg.duplicate()
+	mode = Mode.SOLO
+	lobby.visible = false
+	cmds = state
+	_close_titles()
+	_seats = clampi(int(cfg.get("players", lobby.players)), GameConfig.PLAYER_COUNT_MIN, GameConfig.PLAYER_COUNT_MAX) - 1
+	var role := str(cfg.get("role", ""))
+	var oni := role == "oni" or (role == "" and randi_range(0, _seats) == 0)
+	state.stage = stage_for_event(str(cfg.get("event", "none")), Profile.stage)
+	state.custom_bot_names = Profile.active_bot_names()
+	state.test_mode = true
+	state.test_event = str(cfg.get("event", "none"))
+	state.test_role = role
+	state.test_mirage = str(cfg.get("mirage", ""))
+	state.rounds_per_match = clampi(int(cfg.get("rounds", 1)), 1, Items.WEIGHTS.size())
+	state.start_match(-1, oni, _seats, Profile.player_name, Profile.color, Profile.accessories)
+	_refresh_oni_wants()
+	_apply_stamp_words(true)
+	_refresh_round()
+	hud.set_test_badge(true)
 
 
 ## 3D の画面を作り直す。舞台が海辺なら、牛乳のボタンと画面の白いたれを水鉄砲・水しぶきにする
@@ -379,7 +604,7 @@ func _build_view() -> void:
 	hud.set_tool(tool)
 	touch.set_tool(tool)
 	# 「落とす」「フェイク」のボタンの絵は、このラウンドの落とし物
-	touch.set_item_icon(ButtonIcon.item_key(state.stage, state.round_index))
+	touch.set_item_icon(ButtonIcon.item_key(state.stage, state.item_index()))
 	# 送るボタンの言葉(参加者は、ホストから届いた自分の言葉)
 	_update_send_words()
 
@@ -407,6 +632,9 @@ func _refresh_round_inner() -> void:
 	_round_start_scores = state.scores.duplicate()
 	_show_round_standings(prev_scores)
 	_round_notes = []
+	# 試合の始め: 「最初の鬼は 〇〇!」
+	if state.round_index == 0 and _tutorial == null and mode != Mode.LOBBY:
+		hud.announce_message(tr("最初の鬼は %s!") % (tr("あなた") if _i_am_oni() else _name(state.oni_id)), Color(0.85, 0.25, 0.2), 1.8)
 	# 最終ラウンドの始め: 大きく「最終ラウンド! 点数2倍!」
 	if state.is_final_round() and _tutorial == null and GameConfig.FINAL_ROUND_MULT > 1:
 		hud.show_event(tr("最終ラウンド!"), tr("点数%d倍!") % GameConfig.FINAL_ROUND_MULT, Color(0.85, 0.55, 0.05))
@@ -615,7 +843,7 @@ func _update_music(delta: float) -> void:
 
 ## ラウンド中の曲の段階: 1〜2ラウンド目 = 1、3〜4ラウンド目 = 2、最後のラウンド = 3
 func _round_level() -> int:
-	if state.round_index >= GameConfig.ROUNDS_PER_MATCH - 1:
+	if state.round_index >= state.rounds_per_match - 1:
 		return 3
 	return 1 if state.round_index < 2 else 2
 
@@ -1035,6 +1263,11 @@ func _open_titles() -> void:
 		if mode != Mode.GUEST:
 			state.next_stage = choice)
 	_title_reveal.lobby_pressed.connect(back_to_lobby)
+	# 次の試合のラウンド数(ルーム主)と「鬼やりたい!🙋」(みんな。ひとりなら「最初に鬼をやる」)
+	_title_reveal.rounds_changed.connect(func(n: int) -> void:
+		if mode != Mode.GUEST:
+			state.next_rounds = n)
+	_title_reveal.oni_want_pressed.connect(_toggle_oni_want)
 	# ルーム主の「スキップ」: 全員が記念写真へ(お知らせで参加者にも送る)
 	_title_reveal.skip_pressed.connect(func() -> void:
 		if mode != Mode.GUEST:
@@ -1862,7 +2095,7 @@ func _update_help() -> void:
 		extra = tr("鬼 %d周目(%d周で自動で落とす)") % [laps, GameConfig.ONI_MAX_LAPS_BEFORE_DROP]
 	elif _i_am_oni() and state.phase != GameState.Phase.CHASE:
 		extra = tr("あなたは鬼")
-	hud.set_round_info(tr("ラウンド %d/%d") % [state.round_index + 1, GameConfig.ROUNDS_PER_MATCH],
+	hud.set_round_info(tr("ラウンド %d/%d") % [state.round_index + 1, state.rounds_per_match],
 			tr("いまの落とし物:%s") % state.item_name(), extra, tr("あなた %d点") % state.scores.get(state.local_player_id, 0))
 
 

@@ -21,6 +21,10 @@ signal stage_changed(choice: String)
 signal lobby_pressed
 ## ルーム主が「スキップ」を押した(main が全員に送る)
 signal skip_pressed
+## 次の試合のラウンド数を変えた(ルーム主・ひとりのとき)
+signal rounds_changed(n: int)
+## 「鬼やりたい!🙋」(ひとりのときは「最初に鬼をやる」)を押した
+signal oni_want_pressed
 
 ## 場面の長さ(秒)。全体で30秒くらい
 const END_TIME := 2.4
@@ -256,6 +260,7 @@ func _show_banner(text: String, color: Color) -> void:
 func _process(delta: float) -> void:
 	_st += delta
 	_refresh_stage()
+	_refresh_extras()
 	match _scene:
 		"end":
 			if _st >= END_TIME:
@@ -636,6 +641,12 @@ func _build_photo_ui() -> void:
 		nv.add_theme_constant_override("separation", -6)
 		nv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var mark := str(r.get("mark", ""))
+		# 「鬼やりたい!🙋」を押している人は、名札の上に🙋
+		var wl := UiStyle.label("🙋", 20, GameConfig.COLOR_INK)
+		wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		wl.visible = id in _state.oni_wants
+		nv.add_child(wl)
+		_want_marks[id] = wl
 		var nl := UiStyle.label(str(r["name"]), 20, GameConfig.COLOR_INK)
 		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		nl.clip_text = true
@@ -719,6 +730,36 @@ func _build_photo_ui() -> void:
 	y -= ssz.y
 	srow.position = Vector2(((vp.x - ssz.x) / 2.0), y).floor()
 	srow.size = ssz
+	# その上: 「ラウンド: [3] [5]」(ルーム主だけ選べる。ほかの人には数だけ)と「鬼やりたい!🙋」
+	var orow := HBoxContainer.new()
+	orow.add_theme_constant_override("separation", 10)
+	orow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_photo_ui.add_child(orow)
+	orow.add_child(_big_label(tr("ラウンド:"), 24, Color.WHITE))
+	if _is_host:
+		for n in GameConfig.ROUNDS_CHOICES:
+			var k: int = n
+			var rb := _small_button(str(k), func() -> void:
+				rounds_changed.emit(k)
+				_refresh_extras())
+			rb.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+			orow.add_child(rb)
+			_round_buttons.append(rb)
+	else:
+		_rounds_label = _big_label("", 26, Color.WHITE)
+		_rounds_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		orow.add_child(_rounds_label)
+	_oni_button = _small_button("", func() -> void:
+		oni_want_pressed.emit()
+		_refresh_extras())
+	_oni_button.custom_minimum_size = Vector2(220, 52)
+	orow.add_child(_oni_button)
+	_refresh_extras()
+	orow.reset_size()
+	var osz := orow.get_combined_minimum_size()
+	y -= osz.y + 6.0
+	orow.position = Vector2(((vp.x - osz.x) / 2.0), y).floor()
+	orow.size = osz
 	_foot_h = vp.y - y + 8.0
 
 
@@ -856,7 +897,7 @@ func _exit_tree() -> void:
 ## スマホの指: 「もう一度あそぶ」「スキップ」「◀ ▶」「ロビーにもどる」を押す
 func _input(event: InputEvent) -> void:
 	if visible:
-		UiStyle.tap_buttons(event, [_next_button, _skip_button, _stage_prev, _stage_next, _lobby_button])
+		UiStyle.tap_buttons(event, [_next_button, _skip_button, _stage_prev, _stage_next, _lobby_button, _oni_button] + _round_buttons)
 		# PC: ← → キーでも舞台を切りかえる
 		if _is_host and _stage_icon and event is InputEventKey and event.pressed and not event.echo:
 			if (event as InputEventKey).keycode == KEY_LEFT:
@@ -884,6 +925,35 @@ var _lobby_button: Button
 var _stage_icon: StageIcon
 var _stage_label: Label
 var _stage_shown := ""
+## 次の試合のラウンド数のボタン(ルーム主)/数の表示(ほかの人)と、「鬼やりたい!🙋」のボタン・名札の🙋
+var _round_buttons: Array = []
+var _rounds_label: Label
+var _oni_button: Button
+var _want_marks := {}
+var _extras_sig := ""
+
+
+## ラウンド数・🙋の見た目を、今の状態に合わせる(参加者は、ホストから届くとすぐ変わる)
+func _refresh_extras() -> void:
+	if _oni_button == null:
+		return
+	var rounds := _state.next_rounds if _state.next_rounds > 0 else Profile.rounds if _is_host else _state.rounds_per_match
+	var me_want := _state.local_player_id in _state.oni_wants
+	var sig := "%d|%s|%s" % [rounds, me_want, str(_state.oni_wants)]
+	if sig == _extras_sig:
+		return
+	_extras_sig = sig
+	for i in _round_buttons.size():
+		UiStyle.button(_round_buttons[i], GameConfig.ROUNDS_CHOICES[i] == rounds, 24)
+	if _rounds_label:
+		_rounds_label.text = str(rounds)
+	if show_lobby_button:
+		_oni_button.text = ("☑ " if me_want else "☐ ") + tr("最初に鬼をやる")
+	else:
+		_oni_button.text = tr("鬼やりたい!🙋")
+	UiStyle.button(_oni_button, me_want, 22)
+	for id in _want_marks:
+		(_want_marks[id] as Control).visible = id in _state.oni_wants
 
 
 func _small_button(text: String, on_press: Callable) -> Button:

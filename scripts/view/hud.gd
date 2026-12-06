@@ -840,6 +840,24 @@ func show_message(text: String, outline: Color, seconds: float) -> void:
 	_message_left = seconds if seconds > 0.0 else INF
 
 
+## テストの試合のとき、左上に小さく「TEST」(GameConfig.TEST_MENU_ENABLED のテストメニュー/URL から始めたとき)
+var _test_badge: Label
+
+
+func set_test_badge(on: bool) -> void:
+	if _test_badge == null:
+		if not on:
+			return
+		_test_badge = UiStyle.label("TEST", 16, Color.WHITE)
+		_test_badge.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
+		_test_badge.add_theme_color_override("font_outline_color", Color("C92A2A"))
+		_test_badge.add_theme_constant_override("outline_size", 6)
+		_test_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_test_badge.position = Vector2(6, 0)
+		add_child(_test_badge)
+	_test_badge.visible = on
+
+
 ## 追いかけっこ中の短いお知らせ。画面の上のほうに小さく(真ん中の大きな文字と違い、キャラにかからない)
 func show_top_message(text: String, outline: Color, seconds: float) -> void:
 	_top_msg.text = text

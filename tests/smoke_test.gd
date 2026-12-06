@@ -56,6 +56,7 @@ func _initialize() -> void:
 	_test_player_oni_auto_drop_after_laps()
 	_test_player_oni_rounds_finish()
 	_test_match_next_oni_is_loser()
+	_test_rounds_and_test_mode()
 	_test_match_scores_and_end()
 	_test_titles()
 	_test_heavier_items_slow_the_chaser()
@@ -1867,6 +1868,121 @@ func _play_round_with_bots(s: GameState, b: BotBrain) -> Dictionary:
 	return {}
 
 
+## ラウンド数(3/5)・落とし物の選び方・イベントのラウンド・最終ラウンド・テストの試合・最初の鬼の決め方
+func _test_rounds_and_test_mode() -> void:
+	# 3ラウンド: 落とし物は1番軽いものから、軽い順に3つ。イベントは2か3ラウンド目
+	var ev_rounds := {}
+	for seed_value in 40:
+		var s := GameState.new()
+		s.rounds_per_match = 3
+		s.start_match(seed_value)
+		_check(s.item_slots.size() == 3 and int(s.item_slots[0]) == 0, "3ラウンドの落とし物は3つで最初は1番軽い(%s)" % str(s.item_slots))
+		_check(int(s.item_slots[1]) < int(s.item_slots[2]), "落とし物は軽い順")
+		if s.event_round >= 0:
+			ev_rounds[s.event_round] = true
+	_check(not ev_rounds.has(0) and ev_rounds.has(1) and ev_rounds.has(2) and ev_rounds.size() == 2,
+			"3ラウンドのイベントは2か3ラウンド目(%s)" % str(ev_rounds.keys()))
+	var s5 := GameState.new()
+	s5.rounds_per_match = 5
+	s5.start_match(3)
+	_check(s5.item_slots == [0, 1, 2, 3, 4], "5ラウンドは落とし物を全部、順に")
+	var s3 := GameState.new()
+	s3.rounds_per_match = 3
+	s3.start_match(4)
+	s3.round_index = 2
+	_check(s3.is_final_round() and s3.score_mult() == GameConfig.FINAL_ROUND_MULT, "3ラウンドなら3ラウンド目が最終ラウンド(点数2倍)")
+	s3.round_index = 1
+	_check(not s3.is_final_round(), "3ラウンドの2ラウンド目は最終ラウンドではない")
+	# テストの試合: 選んだイベントが1ラウンド目に必ず
+	for ev in ["blackout", "teacher", "prankster", "mirage"]:
+		var t := GameState.new()
+		t.stage = "beach" if ev == "mirage" else "classroom"
+		t.test_mode = true
+		t.test_event = ev
+		t.rounds_per_match = 1
+		t.start_match(5)
+		_check(t.event_kind == ev and t.event_round == 0, "テスト: %s は1ラウンド目に起きる" % ev)
+	var tn := GameState.new()
+	tn.test_mode = true
+	tn.test_event = "none"
+	tn.start_match(5)
+	_check(tn.event_kind == "" and tn.event_round == -1 and tn.blackout_round == -1, "テスト: イベントなし")
+	# 自分の役: 手下/ふつう
+	for seed_value in 10:
+		var tm := GameState.new()
+		tm.test_mode = true
+		tm.test_event = "none"
+		tm.test_role = "minion"
+		tm.start_match(seed_value)
+		_check(tm.is_minion(tm.local_player_id), "テスト: 自分が手下")
+		var tf := GameState.new()
+		tf.test_mode = true
+		tf.test_event = "none"
+		tf.test_role = "normal"
+		tf.start_match(seed_value)
+		_check(not tf.is_minion(tf.local_player_id) and tf.oni_id != tf.local_player_id, "テスト: 自分はふつう")
+	# 蜃気楼: 自分が本物/蜃気楼チーム
+	for side in ["real", "fake"]:
+		for seed_value in 6:
+			var tg := GameState.new()
+			tg.stage = "beach"
+			tg.test_mode = true
+			tg.test_event = "mirage"
+			tg.test_mirage = side
+			tg.start_match(seed_value)
+			_check(tg.mirage_on and ((tg.local_player_id in tg.mirage_true) == (side == "real")), "テスト: 蜃気楼で自分は %s" % side)
+	# いたずらっ子: 自分が送った言葉は必ず書き換わる
+	var tp := GameState.new()
+	tp.test_mode = true
+	tp.test_event = "prankster"
+	tp.test_role = "normal"
+	tp.start_match(8)
+	for i in 6000:
+		if tp.prank_on or tp.phase != GameState.Phase.WALKING:
+			break
+		tp.tick(STEP)
+	_check(tp.prank_on, "テスト: いたずらっ子が1ラウンド目に起きる")
+	var target := -1
+	for a in tp.actors:
+		if a.role == GameState.Role.SEATED and a.id != tp.local_player_id and tp.stamp_block_reason(tp.local_player_id, a.id) == "":
+			target = a.id
+			break
+	if target >= 0:
+		tp.send_stamp(tp.local_player_id, target, Stamps.SAFE)
+		var st: Dictionary = (tp.active_stamps.get(target, [{}]) as Array)[-1]
+		_check(bool(st.get("prank", false)), "テスト: 自分の言葉が書き換えられる")
+	# テストの試合は称号の記録に入れない
+	var tr2 := GameState.new()
+	tr2.test_mode = true
+	tr2.test_event = "none"
+	tr2.rounds_per_match = 1
+	tr2.start_match(9)
+	var b := BotBrain.new()
+	b.reset(9)
+	var e := _play_round_with_bots(tr2, b)
+	if not e.is_empty():
+		tr2.close_vote()
+		tr2.next_round()
+		_check(tr2.match_over and tr2.title_recent.is_empty() and tr2.title_counts.is_empty(), "テストの試合は称号の記録に入れない")
+	# 最初の鬼: 🙋の人から、前の試合で鬼をやっていない人を優先
+	var keys := {0: "host", 1: 11, 2: 12, 3: 13}
+	for i in 20:
+		var w: int = load("res://scripts/main.gd").pick_first_oni([0, 1, 2, 3], keys, [1, 2], [11])
+		_check(w == 2, "🙋で前の試合に鬼をやっていない人が最初の鬼")
+		var n: int = load("res://scripts/main.gd").pick_first_oni([0, 1, 2, 3], keys, [], ["host", 11, 12])
+		_check(n == 3, "だれも🙋していなければ、鬼をやっていない人から")
+		var a: int = load("res://scripts/main.gd").pick_first_oni([0, 1], keys, [], ["host", 11])
+		_check(a in [0, 1], "全員やっていたら全員から")
+	# URL のテストの設定
+	var M = load("res://scripts/main.gd")
+	_check(M.parse_test_query({"test": "mirage"})["event"] == "mirage", "?test=mirage")
+	var q: Dictionary = M.parse_test_query({"test": "prank", "role": "normal", "rounds": "1"})
+	_check(q["event"] == "prankster" and q["role"] == "normal" and q["rounds"] == 1, "?test=prank&role=normal&rounds=1")
+	_check(M.parse_test_query({"test": "oops"}).is_empty() and M.parse_test_query({"test": "mirage", "role": "boss"}).is_empty(), "名前がまちがっていたらふつうのロビー")
+	_check(M.stage_for_event("mirage", "classroom") == "beach" and M.stage_for_event("blackout", "beach") == "classroom"
+			and M.stage_for_event("prankster", "beach") == "beach", "イベントが起きる舞台を選ぶ")
+
+
 func _test_match_next_oni_is_loser() -> void:
 	var seen := {}
 	for seed_value in 30:
@@ -1885,7 +2001,8 @@ func _test_match_next_oni_is_loser() -> void:
 		var vacant := s.vacant_seat
 		var target_seat := s.drop_target_seat
 		_check(s.next_round(), "次のラウンドに進める")
-		_check(s.round_index == 1 and s.item_name() == Items.name_of(1), "2ラウンド目は %s" % Items.name_of(1))
+		_check(s.round_index == 1 and s.item_name() == Items.name_of(s.item_index()) and s.item_index() > int(s.item_slots[0]),
+				"2ラウンド目は1ラウンド目より重い落とし物(%s)" % s.item_name())
 		_check(s.oni_id == e["loser"], "負けた人が次の鬼(%s)" % reason)
 		var seated := 0
 		for a in s.actors:

@@ -48,6 +48,12 @@ static var screen_shake := true
 static var tutorial := 0
 ## 心臓の音(鬼がうしろにいる合図)の説明を、もう見たか(はじめての1回だけ出す)
 static var heart_hint := false
+## 1試合のラウンド数(準備画面・待合室で選ぶ。GameConfig.ROUNDS_CHOICES のどれか)
+static var rounds := GameConfig.ROUNDS_PER_MATCH
+## ひとりで遊ぶ: 最初に自分が鬼をやるか(準備画面のチェック)
+static var oni_first := false
+## みんなで遊ぶ: 「鬼やりたい!🙋」を押しているか(部屋の間だけ。保存しない。ホストに送る)
+static var oni_want := false
 static var _loaded := false
 
 
@@ -103,6 +109,8 @@ static func load_saved() -> void:
 	tutorial = clampi(int(cfg.get_value("profile", "tutorial", 0)), 0, 2)
 	players = clampi(int(cfg.get_value("profile", "players", GameConfig.PLAYER_COUNT_DEFAULT)), GameConfig.PLAYER_COUNT_MIN, GameConfig.PLAYER_COUNT_MAX)
 	heart_hint = bool(cfg.get_value("profile", "heart_hint", false))
+	rounds = clean_rounds(int(cfg.get_value("profile", "rounds", GameConfig.ROUNDS_PER_MATCH)))
+	oni_first = bool(cfg.get_value("profile", "oni_first", false))
 
 
 ## ボットの名前を、正しい形(9人分の文字。空は使わない)に直す
@@ -142,7 +150,14 @@ static func save() -> void:
 	cfg.set_value("profile", "tutorial", tutorial)
 	cfg.set_value("profile", "players", players)
 	cfg.set_value("profile", "heart_hint", heart_hint)
+	cfg.set_value("profile", "rounds", rounds)
+	cfg.set_value("profile", "oni_first", oni_first)
 	cfg.save(PATH)
+
+
+## ラウンド数を、選べる値(GameConfig.ROUNDS_CHOICES)にする
+static func clean_rounds(n: int) -> int:
+	return n if n in GameConfig.ROUNDS_CHOICES else GameConfig.ROUNDS_PER_MATCH
 
 
 ## 名前を整える: 前後の空白と改行をとり、長すぎたら切る。空なら「プレイヤー」
@@ -202,4 +217,4 @@ static func set_volume(key: String, v: float) -> void:
 ## 通信で送れる形
 static func to_dict() -> Dictionary:
 	return {"name": player_name, "color": "#" + color.to_html(false), "words": stamp_words, "pick": stamp_pick, "lang": Locale.current(),
-			"acc": accessories}
+			"acc": accessories, "oni_want": oni_want}

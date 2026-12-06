@@ -216,8 +216,11 @@ const ONI_MAX_LAPS_BEFORE_DROP := 4
 const BOT_FEINT_FOOL_CHANCE := 0.2
 
 # --- 試合 ---
-## 1試合のラウンド数(落とし物は Items の順に重くなる)
-const ROUNDS_PER_MATCH := 5
+## 1試合のラウンド数(ふつう)。ひとりは準備画面、オンラインはホストが待合室・試合のあとの画面で ROUNDS_CHOICES から選ぶ。
+## 落とし物は、ラウンド数が5なら Items の順に全部。3なら1番軽いものと、残りからランダムに2つ(軽い順)
+const ROUNDS_PER_MATCH := 3
+## 選べるラウンド数: 3(ふつう)/ 5(じっくり)
+const ROUNDS_CHOICES := [3, 5]
 ## 点数(企画書の仮の点数表)
 const SCORE_ONI_SAT := 3
 const SCORE_CHASER_TOUCHED := 3
@@ -440,6 +443,12 @@ const BOT_BANANA_DELAY_MIN := 0.5
 const BOT_BANANA_DELAY_MAX := 3.0
 
 # --- 開発用 ---
+## テスト用の仕組み(隠しのテストメニューと、URL の ?test=...)をまとめてオン・オフ。
+## Web のテスト版は true のまま。Steam 版を作るときは false にする(隠しメニューも URL も効かなくなる)
+const TEST_MENU_ENABLED := true
+## ⚙のバージョンの表示を、続けて何回タップしたらテストメニューを開くか(タップとタップの間はこの秒数まで)
+const TEST_MENU_TAPS := 5
+const TEST_MENU_TAP_GAP := 0.8
 ## ⚙メニューに「撮影モード」(SNS 画像や宣伝素材の見本を撮る画面)を出すか。本番では false にして隠す
 const SHOW_PHOTO_MODE := true
 

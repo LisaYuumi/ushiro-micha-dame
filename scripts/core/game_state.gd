@@ -217,6 +217,24 @@ var round_serial: int = 0
 
 ## 試合: 今のラウンド(0 から)、点数(id -> 点)、試合が終わったか
 var round_index: int = 0
+## 1試合のラウンド数(GameConfig.ROUNDS_CHOICES のどれか。ひとりなら準備画面、オンラインならホストが選ぶ)
+var rounds_per_match: int = GameConfig.ROUNDS_PER_MATCH
+## ラウンドごとの落とし物の番号(Items の順。0〜4)。5ラウンドなら 0,1,2,3,4。
+## 3ラウンドなら 0 と、1〜4 から2つ(軽い順)。毎試合ちがう落とし物になるように
+var item_slots: Array = []
+## 試合が終わったあとの画面で選ぶ「次の試合のラウンド数」(0 = まだ選んでいない)と、
+## 「鬼やりたい!🙋」を押している人(登場人物の id。名札に🙋を出す。ホストが決めて送る)
+var next_rounds := 0
+var oni_wants: Array = []
+## テストの試合(テストメニュー/URL の ?test=。GameConfig.TEST_MENU_ENABLED のときだけ)。
+## test_event: 1ラウンド目に必ず起こすイベント("blackout"/"teacher"/"prankster"/"mirage"/"none")。
+## test_role: 自分の役("" おまかせ/"oni"/"minion"/"normal")。test_mirage: 蜃気楼で自分が "" おまかせ/"real" 本物/"fake" 蜃気楼チーム。
+## テストの試合の結果は、称号の記録(title_recent など)に入れない
+var test_mode := false
+var test_event := ""
+var test_role := ""
+var test_mirage := ""
+var _test_me := -1
 ## 舞台("classroom" / "beach")。試合の前に決める(試合の途中では変えない)
 var stage: String = "classroom"
 var scores: Dictionary = {}
@@ -296,6 +314,7 @@ var rng := RandomNumberGenerator.new()
 func start_match(seed_value: int = -1, player_is_oni: bool = false, seats: int = GameConfig.SEAT_COUNT,
 		me_name: String = "あなた", me_color: Color = Color(0, 0, 0, 0), me_acc: Dictionary = {}) -> void:
 	var me := seats if player_is_oni else 0
+	_test_me = me
 	var colors := {}
 	if me_color.a > 0.0:
 		colors[me] = me_color
@@ -379,6 +398,9 @@ func start_match_custom(seed_value: int, human_ids: Array, first_oni: int, names
 	match_stats = {}
 	titles = []
 	round_index = 0
+	rounds_per_match = clean_rounds(rounds_per_match)
+	item_slots = _pick_item_slots(rounds_per_match)
+	next_rounds = 0
 	match_over = false
 	last_minion_id = -1
 	# 停電するラウンドを決めておく(2〜4ラウンド目のどれか1回)
@@ -403,6 +425,31 @@ func _init_seats() -> void:
 		seat_yaws.append(a)
 
 
+## ラウンド数を正しい値にする(1〜Items の数。テストでは1ラウンドもある)
+static func clean_rounds(n: int) -> int:
+	return clampi(n, 1, Items.WEIGHTS.size())
+
+
+## ラウンドごとの落とし物を決める: ラウンド数が落とし物の数と同じなら全部を順に。
+## 少ないときは、最初は1番軽いもの、あとは残りからランダムに選んで軽い順(重さは試合が進むほど重くなる)
+func _pick_item_slots(n: int) -> Array:
+	var total := Items.WEIGHTS.size()
+	if n >= total:
+		return range(total)
+	var rest := range(1, total)
+	_shuffle(rest)
+	var pick := rest.slice(0, n - 1)
+	pick.sort()
+	return [0] + pick
+
+
+## 今のラウンドの落とし物の番号(Items の順)
+func item_index() -> int:
+	if round_index >= 0 and round_index < item_slots.size():
+		return int(item_slots[round_index])
+	return clampi(round_index, 0, Items.WEIGHTS.size() - 1)
+
+
 ## 互換用: 新しい試合を始める
 func start_round(seed_value: int = -1, player_is_oni: bool = false) -> void:
 	start_match(seed_value, player_is_oni)
@@ -410,7 +457,7 @@ func start_round(seed_value: int = -1, player_is_oni: bool = false) -> void:
 
 ## 最終ラウンドか(このラウンドで入る点数は FINAL_ROUND_MULT 倍)
 func is_final_round() -> bool:
-	return round_index == GameConfig.ROUNDS_PER_MATCH - 1
+	return round_index == rounds_per_match - 1
 
 
 ## このラウンドで入る点数の倍率(最終ラウンドは FINAL_ROUND_MULT 倍。プラスもマイナスも)
@@ -425,7 +472,7 @@ func next_round() -> bool:
 		return false
 	# 投票中なら、ここで締めきる(投票した分は点になる)
 	close_vote()
-	if round_index + 1 >= GameConfig.ROUNDS_PER_MATCH:
+	if round_index + 1 >= rounds_per_match:
 		match_over = true
 		var ids := []
 		for a in actors:
@@ -436,6 +483,10 @@ func next_round() -> bool:
 				last_by[a.id] = title_last_by_name[a.display_name]
 		titles = Titles.decide(match_stats, ids, stage, rng,
 				{"recent": title_recent, "counts": title_counts, "last_by_actor": last_by})
+		if test_mode:
+			# テストの試合は、称号の記録に入れない
+			events.append({"type": "match_over", "scores": scores.duplicate(), "titles": titles.duplicate(true)})
+			return false
 		# 記録を更新する
 		var names := []
 		title_last_by_name = {}
@@ -467,19 +518,19 @@ func restart_round() -> void:
 
 ## 今のラウンドの落とし物の名前と重さ(0〜1)
 func item_name() -> String:
-	return Items.name_of(round_index, stage)
+	return Items.name_of(item_index(), stage)
 
 
 func item_weight() -> float:
 	# 砂のお城は、小さくなるほど軽い
 	if is_castle_round():
-		return Items.weight_of(round_index) * lerpf(0.5, 1.0, castle_size)
-	return Items.weight_of(round_index)
+		return Items.weight_of(item_index()) * lerpf(0.5, 1.0, castle_size)
+	return Items.weight_of(item_index())
 
 
 ## 海辺の砂のお城のラウンドか
 func is_castle_round() -> bool:
-	return stage == "beach" and round_index == 3
+	return stage == "beach" and item_index() == 3
 
 
 ## 配列を、この試合の乱数で並べかえる(同じ種なら同じ並び)
@@ -671,6 +722,15 @@ func _begin_round(seat_ids: Array, oni: int) -> void:
 	if seat_count >= GameConfig.MINION_TWO_MIN_SEATS and rng.randf() < GameConfig.MINION_TWO_CHANCE:
 		count = 2
 	minion_ids = _pick_minions(seat_ids, count)
+	if test_mode and round_index == 0 and _test_me >= 0 and _test_me in seat_ids:
+		# テスト: 自分の役を「手下」「ふつう」にする
+		if test_role == "minion" and not (_test_me in minion_ids):
+			minion_ids[0] = _test_me
+		elif test_role == "normal" and _test_me in minion_ids:
+			var others := seat_ids.filter(func(x): return x != _test_me and not (x in minion_ids))
+			if not others.is_empty():
+				minion_ids[minion_ids.find(_test_me)] = others[rng.randi_range(0, others.size() - 1)]
+		_prev_minions = minion_ids.duplicate()
 	minion_count = count
 	for m in minion_ids:
 		events.append({"type": "minion", "actor": m, "private_to": m})
@@ -908,7 +968,7 @@ func is_dark_seat(seat: int) -> bool:
 
 ## 夜の教室: 暗くて、この席のうしろが見えないか(雷の間と、懐中電灯のラウンドは見える。懐中電灯は暗い席で目立つ)
 func dark_hides(seat: int) -> bool:
-	return is_dark_seat(seat) and lightning_left <= 0.0 and round_index != Items.NIGHT_FLASHLIGHT
+	return is_dark_seat(seat) and lightning_left <= 0.0 and item_index() != Items.NIGHT_FLASHLIGHT
 
 
 ## 後ろのハンカチを拾って立ち上がる。
@@ -961,7 +1021,7 @@ func pick_up(actor_id: int) -> void:
 	_chase_slips = {}
 	if item_weight() >= Titles.HEAVY_WEIGHT:
 		_stat(a.id, "heavy")
-	if is_night() and round_index == Items.NIGHT_SKELETON:
+	if is_night() and item_index() == Items.NIGHT_SKELETON:
 		_stat(a.id, "skeleton")
 
 
@@ -1476,6 +1536,11 @@ func snapshot(viewer: int = -1) -> Dictionary:
 		"mirage_fake_people": mirage_fake_people if phase == Phase.RESULT else [],
 		"mirage_replay": mirage_replay if phase == Phase.RESULT else {},
 		"round": round_index,
+		"rounds": rounds_per_match,
+		"item_slots": item_slots,
+		"next_rounds": next_rounds,
+		"oni_wants": oni_wants,
+		"test": test_mode,
 		"stage": stage,
 		"next_stage": next_stage,
 		"scores": scores,
@@ -1576,6 +1641,11 @@ func apply_snapshot(s: Dictionary) -> void:
 	mirage_fake_people = s.get("mirage_fake_people", [])
 	mirage_replay = s.get("mirage_replay", {})
 	round_index = s["round"]
+	rounds_per_match = int(s.get("rounds", rounds_per_match))
+	item_slots = s.get("item_slots", item_slots)
+	next_rounds = int(s.get("next_rounds", 0))
+	oni_wants = s.get("oni_wants", [])
+	test_mode = bool(s.get("test", false))
 	stage = Items.clean_stage(str(s.get("stage", "classroom")))
 	next_stage = str(s.get("next_stage", ""))
 	scores = s["scores"]
@@ -1711,7 +1781,13 @@ func _choose_event() -> void:
 	if cands.size() > 1:
 		cands.erase(last_event_kind)
 	event_kind = cands[rng.randi_range(0, cands.size() - 1)]
-	event_round = rng.randi_range(GameConfig.BLACKOUT_ROUND_MIN, GameConfig.BLACKOUT_ROUND_MAX)
+	# 起きるラウンド: 1ラウンド目はふつうのルールに慣れてもらうため、2ラウンド目から(3ラウンドなら2か3ラウンド目)
+	var last := rounds_per_match - 1
+	event_round = rng.randi_range(mini(GameConfig.BLACKOUT_ROUND_MIN, last), clampi(GameConfig.BLACKOUT_ROUND_MAX, GameConfig.BLACKOUT_ROUND_MIN, last))
+	if test_mode and test_event != "":
+		# テスト: 選んだイベントを1ラウンド目に必ず("none" ならイベントなし)
+		event_kind = "" if test_event == "none" else test_event
+		event_round = 0 if event_kind != "" else -1
 	blackout_round = event_round if event_kind in ["blackout", "lightning"] else -1
 	last_event_kind = event_kind
 	event_log = []
@@ -1784,6 +1860,9 @@ static func flip_stamp(kind: String) -> String:
 func _should_prank(sender_id: int) -> bool:
 	if not prank_on or prank_left <= 0 or sender_id in _pranked:
 		return false
+	if test_mode and sender_id == _test_me:
+		# テスト: 自分が送った言葉は、1回は必ず書き換える(演出とネタばらしを確かめられるように)
+		return true
 	if oni_angle - _last_prank_angle < GameConfig.PRANK_MIN_GAP_LAPS * TAU:
 		return false
 	return rng.randf() < GameConfig.PRANK_CHANCE
@@ -1827,6 +1906,16 @@ func _start_mirage() -> void:
 	var n_true := GameConfig.MIRAGE_TRUE_SMALL if others.size() <= 4 else GameConfig.MIRAGE_TRUE_VIEWERS
 	others.shuffle()
 	mirage_true = others.slice(0, mini(n_true, others.size()))
+	if test_mode and _test_me in others:
+		# テスト: 自分を「本物が見える人」/「蜃気楼チーム」にする
+		if test_mirage == "real" and not (_test_me in mirage_true):
+			mirage_true[0] = _test_me
+		elif test_mirage == "fake" and _test_me in mirage_true:
+			var rest := others.filter(func(x): return not (x in mirage_true))
+			if rest.is_empty():
+				mirage_true.erase(_test_me)
+			else:
+				mirage_true[mirage_true.find(_test_me)] = rest[0]
 	# ニセの場所: 本物が落とされる予定の席とは別の席。鬼がそこを通りすぎた瞬間に現れる(蜃気楼が終わる前のどこか)
 	var team := others.size() - mirage_true.size()
 	var spots := GameConfig.MIRAGE_FAKE_SPOTS_BIG if team >= GameConfig.MIRAGE_TWO_SPOTS_MIN else GameConfig.MIRAGE_FAKE_SPOTS
@@ -2379,7 +2468,7 @@ func _finish(winner_id: int, loser_id: int, reason: String) -> void:
 			# あと一歩: 追いかけた人が、あと少しで追いつけた
 			if loser_id >= 0 and chaser_gap_m() / GameConfig.CHASE_SPEED <= Titles.SO_CLOSE_SECONDS:
 				_stat(loser_id, "so_close")
-			if is_night() and round_index == Items.NIGHT_SKELETON:
+			if is_night() and item_index() == Items.NIGHT_SKELETON:
 				_stat(loser_id, "skeleton_fail")
 		"missed":
 			_stat(loser_id, "missed")
@@ -2510,7 +2599,7 @@ func _drop() -> void:
 		if mirage_on and not mirage_done and not mirage_replay.is_empty():
 			mirage_replay["real"] = {"seat": drop_target_seat, "angle": oni_angle}
 	_drop_in_blackout = blackout
-	_drop_mona = is_night() and round_index == Items.NIGHT_MONA_LISA
+	_drop_mona = is_night() and item_index() == Items.NIGHT_MONA_LISA
 	if target and target.looking_back:
 		events.append({"type": "found", "actor": target.id})
 		round_found_t = _round_time
