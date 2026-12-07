@@ -2885,7 +2885,7 @@ func _update_vote_view(state: GameState, delta: float) -> void:
 	if _blend_k < 1.0:
 		_blend_k = minf(_blend_k + delta / _blend_time, 1.0)
 		var e := _blend_k * _blend_k * (3.0 - 2.0 * _blend_k)
-		_top_cam.global_transform = _blend_from.interpolate_with(want, e)
+		_top_cam.global_transform = _orbit_lerp(_blend_from, want, e)
 	else:
 		_top_cam.global_transform = want
 
@@ -2894,6 +2894,30 @@ func _update_vote_view(state: GameState, delta: float) -> void:
 var _blend_from := Transform3D.IDENTITY
 var _blend_k := 1.0
 var _blend_time := 1.0
+
+
+## 2つのカメラの間を、教室のまん中のまわりを回るように動く(高さ・まわりの距離・見る場所をなめらかに。
+## 画面がかたむかないように、いつも上を上にして見る。反対側どうしでも、輪の中や人の体を通りぬけない)
+static func _cam_look_point(t: Transform3D) -> Vector3:
+	var f := -t.basis.z
+	if f.y < -0.05:
+		return t.origin + f * ((t.origin.y - 0.6) / -f.y)
+	return t.origin + f * 8.0
+
+
+static func _orbit_lerp(a: Transform3D, b: Transform3D, e: float) -> Transform3D:
+	var la := _cam_look_point(a)
+	var lb := _cam_look_point(b)
+	var ang_a := atan2(a.origin.x, a.origin.z)
+	var ang_b := atan2(b.origin.x, b.origin.z)
+	var ang := ang_a + wrapf(ang_b - ang_a, -PI, PI) * e
+	var r := lerpf(Vector2(a.origin.x, a.origin.z).length(), Vector2(b.origin.x, b.origin.z).length(), e)
+	var h := lerpf(a.origin.y, b.origin.y, e)
+	var pos := Vector3(sin(ang) * r, h, cos(ang) * r)
+	var look := la.lerp(lb, e)
+	if pos.distance_to(look) < 0.01:
+		return a.interpolate_with(b, e)
+	return Transform3D.IDENTITY.translated(pos).looking_at(look, Vector3.UP)
 
 
 func _start_cam_blend(time: float) -> void:
@@ -3385,10 +3409,12 @@ func _hide_near_camera(state: GameState) -> void:
 		_restore_cam_hidden()
 		return
 	var eye := cam.global_position
+	# (試合の終わりの演出のはじめは、席から歩いてくる人がカメラのすぐ横を通るので、少し広めに隠す)
+	var rad := CAM_CLEAR_RADIUS * (2.2 if _cer_cam in ["podium", "wide"] else 1.0)
 	for id in _actor_nodes:
-		if id == state.local_player_id:
+		if id == state.local_player_id and _cer_mode == "" and not _result_view and not _vote_view:
 			continue
-		_cam_clear(_actor_nodes[id] as Node3D, eye, Vector3(0, 0.8, 0), CAM_CLEAR_RADIUS)
+		_cam_clear(_actor_nodes[id] as Node3D, eye, Vector3(0, 0.8, 0), rad)
 	for id in _obstacle_nodes:
 		_cam_clear(_obstacle_nodes[id] as Node3D, eye, Vector3(0, 0.35, 0), CAM_CLEAR_RADIUS * 0.8)
 
@@ -4036,6 +4062,14 @@ func set_reveal_faces(faces: Dictionary) -> void:
 func actor_point(id: int, height: float) -> Vector3:
 	var node: Node3D = _actor_nodes.get(id)
 	return (node.global_position if node else Vector3.ZERO) + Vector3(0, height, 0)
+
+
+## その人の頭のてっぺんのすぐ上(座っていても立っていても。頭の上の吹き出しの場所)
+func actor_head_point(id: int) -> Vector3:
+	var m := _actor_nodes.get(id) as CharacterModel
+	if m == null:
+		return actor_point(id, 1.95)
+	return m.tag_anchor() - Vector3(0, 0.15, 0)
 
 
 ## 頭の上の名札とスタンプ(2D)

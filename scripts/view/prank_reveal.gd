@@ -449,7 +449,8 @@ func _head_point(id: int) -> Vector2:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or _view == null:
 		return _vp() * 0.5
-	var p := _view.actor_point(id, 1.95)
+	# (座っている人は頭が低いので、決まった高さではなく、その人の頭のすぐ上)
+	var p := _view.actor_head_point(id)
 	return cam.unproject_position(p) if not cam.is_position_behind(p) else _vp() * 0.5
 
 
