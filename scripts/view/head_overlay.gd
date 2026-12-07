@@ -519,7 +519,8 @@ func update(state: GameState, cam: Camera3D) -> void:
 			var bs := c0.get_combined_minimum_size()
 			c0.size = bs
 			if not _vote_on:
-				c0.scale = Vector2(sc, sc)
+				var fx: float = c0.get_meta("flip", 1.0)
+				c0.scale = Vector2(sc * fx, sc)
 				c0.modulate.a = [1.0, 0.85, 0.7][mini(age, 2)]
 			w = maxf(w, bs.x * sc)
 			h += bs.y * sc + 2.0
@@ -618,8 +619,19 @@ func _play_bubbles(state: GameState, id: int) -> Array:
 		var shown := kind
 		if not ph.is_empty() and ph["stage"] in ["fly", "erase"]:
 			shown = str(st["orig"])
+		# あまのじゃく: 送った本人の画面だけ、はじめは押した言葉 → くるっと回って、届いた言葉(逆)に変わる
+		# (横の縮みは、並べるところで大きさにかける: meta "flip")
+		b.set_meta("flip", 1.0)
+		if st.get("amano", false) and int(st["sender"]) == state.local_player_id:
+			var k := _amano_flip_k(id, st)
+			if k < 0.5:
+				shown = str(st.get("orig", kind))
+			b.set_meta("flip", maxf(absf(cos(k * PI)), 0.05))
 		(t["styles"][i] as StyleBoxFlat).bg_color = kind_color(shown)
 		var text := "%s:%s" % [who, stamp_text(state, st["sender"], shown)]
+		if st.get("amano", false):
+			# (あまのじゃくが出てきたあとの言葉には、小さなマーク)
+			text = "🙃" + text
 		if l.text != text:
 			l.text = text
 		l.visible_ratio = 1.0
@@ -635,6 +647,19 @@ func _play_bubbles(state: GameState, id: int) -> Array:
 					l.visible_characters = head + int(float(text.length() - head) * float(ph["k"]))
 		out.append(b)
 	return out
+
+
+## あまのじゃくの「くるっ」: 0〜1(AMANO_FLIP_TIME 秒で回る。はじめて見たときに「くるっ」の音)
+var _amano_flips := {}
+
+
+func _amano_flip_k(target_id: int, st: Dictionary) -> float:
+	var key := "%d|%d|%s" % [int(st["sender"]), target_id, str(st.get("born_angle", 0.0))]
+	var now := Time.get_ticks_msec()
+	if not _amano_flips.has(key):
+		_amano_flips[key] = now
+		AudioDirector.sfx("amano_flip", -4.0)
+	return clampf(float(now - int(_amano_flips[key])) / 1000.0 / GameConfig.AMANO_FLIP_TIME, 0.0, 1.0)
 
 
 # --- いたずらっ子の演出(書き換えられた本人の画面だけ): 飛んでくる → 消しゴムでゴシゴシ → クレヨンでカキカキ → 「にしし」と去る ---
@@ -859,7 +884,7 @@ static func evidence_bubbles(state: GameState) -> Dictionary:
 		var lines := []
 		for x in state.evidence_received(int(id)):
 			var kind := str(x["kind"])
-			lines.append({"text": "%s:%s" % [evidence_name(state, int(x["sender"])), stamp_text(state, int(x["sender"]), kind)],
+			lines.append({"text": ("🙃" if x.get("amano", false) else "") + "%s:%s" % [evidence_name(state, int(x["sender"])), stamp_text(state, int(x["sender"]), kind)],
 					"kind": kind})
 		if lines.is_empty():
 			lines.append({"text": TranslationServer.translate("だれも教えてくれなかった…"), "kind": "none"})

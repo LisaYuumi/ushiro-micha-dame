@@ -173,6 +173,12 @@ const LIST := [
 	{"title": "真実を見た人", "key": "truth_seer", "min": 1, "rule": "any", "tone": "good", "rarity": 9, "stage": "beach", "event": "mirage",
 		"words": "truth_words", "face": "win", "gesture": "peace",
 		"reasons": ["蜃気楼の中で本物が見えていて、%sに「%s」と伝えた", "みんなが蜃気楼を見ていたのに、本当のことを伝えた"]},
+	{"title": "あまのじゃくマスター", "key": "amano_sent", "min": GameConfig.AMANO_MASTER_MIN, "rule": "top", "tone": "good", "rarity": 9, "event": "amanojaku",
+		"need": "amano_clean", "face": "win", "gesture": "peace",
+		"reasons": ["あまのじゃくの中で、%d回とも本当のことを届けた", "さかさま言葉でも、まちがえずに %d回伝えた"]},
+	{"title": "うっかりさん", "key": "amano_slip", "min": 1, "rule": "any", "tone": "funny", "rarity": 9, "event": "amanojaku",
+		"words": "amano_words", "face": "awkward", "gesture": "head",
+		"reasons": ["「%s」を押して「%s」が届いちゃった", "逆にするのを忘れて「%s」→「%s」"]},
 	{"title": "停電の被害者", "key": "blackout_missed", "min": 1, "rule": "any", "tone": "funny", "rarity": 8,
 		"face": "shock", "gesture": "head",
 		"reasons": ["停電中に落とされて気づかなかった", "まっくらの中で、一周気づかなかった"]},
@@ -343,6 +349,8 @@ static func _passes(d: Dictionary, s: Dictionary) -> bool:
 			return int(s.get("lies", 0)) == 0 and int(s.get("stamps_sent", 0)) >= HONEST_MIN_SENT
 		"never_caught":
 			return int(s.get("oni_caught", 0)) == 0
+		"amano_clean":
+			return int(s.get("amano_slip", 0)) == 0
 	return true
 
 

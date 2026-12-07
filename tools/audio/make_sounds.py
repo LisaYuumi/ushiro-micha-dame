@@ -569,6 +569,27 @@ def prank_laugh():
     return norm(out, 0.6)
 
 
+def amano_flip():
+    # あまのじゃくで言葉がくるっと回る「くるっ」: 軽い風切り音と、上がって下がる短い音
+    d = 0.32
+    sw = bandpass(noise(0.22), 900, 4200) * env_ar(0.22, 0.06, 0.12) * 0.5
+    g = glide(700, 1400, 0.12)
+    a = np.sin(2 * np.pi * np.cumsum(g) / SR) * env_ar(0.12, 0.005, 0.08) * 0.5
+    g2 = glide(1400, 900, 0.12)
+    b = np.sin(2 * np.pi * np.cumsum(g2) / SR) * env_ar(0.12, 0.005, 0.09) * 0.4
+    return norm(mix(at(sw, 0.0, d), at(a, 0.04, d), at(b, 0.16, d)), 0.6)
+
+
+def amano_jump():
+    # あまのじゃくが「ぴょん!」と飛び出す: ばねのように上がる音
+    d = 0.4
+    g = glide(260, 900, 0.22, 0.6)
+    a = np.sin(2 * np.pi * np.cumsum(g) / SR) * env_ar(0.22, 0.004, 0.12)
+    b = np.sin(4 * np.pi * np.cumsum(g) / SR) * env_ar(0.22, 0.004, 0.1) * 0.3
+    pop = click(0.03, 800, 3000, 0.008) * 0.5
+    return norm(mix(at(pop, 0.0, d), at(a + b, 0.02, d)), 0.65)
+
+
 def sigh():
     # ほっとした「ふぅ…」: 息の音(のどの奥から口へぬける)が、ゆっくり弱くなる
     d = 0.8
@@ -1431,6 +1452,7 @@ SOUNDS = {
     "heartbeat_a": heartbeat_a, "heartbeat_b": heartbeat_b, "heartbeat_c": heartbeat_c,
     "heartbeat_d": heartbeat_d, "heartbeat_e": heartbeat_e,
     "sigh": sigh,
+    "amano_flip": amano_flip, "amano_jump": amano_jump,
     "prank_erase": prank_erase, "prank_write": prank_write, "prank_laugh": prank_laugh,
 }
 

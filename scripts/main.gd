@@ -508,7 +508,7 @@ func _start_round() -> void:
 ## いまのテストの設定(「もう一度あそぶ」でも同じ設定。ロビーにもどったら消す)
 var _test_cfg: Dictionary = {}
 ## URL・コマンドラインのイベントの名前 -> 中のイベントの名前
-const TEST_EVENT_NAMES := {"blackout": "blackout", "teacher": "teacher", "prank": "prankster", "prankster": "prankster", "mirage": "mirage", "none": "none"}
+const TEST_EVENT_NAMES := {"blackout": "blackout", "amanojaku": "amanojaku", "prank": "prankster", "prankster": "prankster", "mirage": "mirage", "none": "none"}
 
 
 ## テストの設定を URL(Web: ?test=prank&role=normal&rounds=1)かコマンドライン(-- test=prank role=normal)から読む。
@@ -728,6 +728,7 @@ func _physics_process(delta: float) -> void:
 			and (state.phase == GameState.Phase.WALKING or state.phase == GameState.Phase.DROPPED))
 	# いたずらっ子のラウンドの間は、画面のすみにいたずらっ子
 	hud.set_prankster(state.prank_on and (state.phase == GameState.Phase.WALKING or state.phase == GameState.Phase.DROPPED))
+	hud.set_amanojaku(state.amano_on and (state.phase == GameState.Phase.WALKING or state.phase == GameState.Phase.DROPPED))
 	# ドキドキ: 鬼がうしろに近いとき、振り向くボタンからハートが飛び出す(心臓の音と同じ強さ)
 	touch.heart.set_level(view.oni_near_level() if GameConfig.HEART_ENABLED else 0.0)
 	touch.heart.set_avoid([hud.send_panel_rect(), hud.my_cards_rect()])
@@ -1033,6 +1034,7 @@ func _update_my_stamps() -> void:
 			"sender": HeadOverlay.sender_name(state, st["sender"]),
 			"sender_id": int(st["sender"]),
 			"sender_color": _actor_color(int(st["sender"])),
+			"amano": st.get("amano", false),
 			"from": _actor_screen_pos(int(st["sender"])),
 		})
 	hud.show_my_stamps(list)
@@ -1971,6 +1973,9 @@ func _show_event(e: Dictionary) -> void:
 					hud.show_event(tr("カモメ!"), tr("だれかのうしろに貝がらが…"), Color(0.3, 0.55, 0.8))
 				"prankster":
 					hud.show_event(tr("いたずらっ子!"), tr("言葉が勝手に書き換えられるかも…"), Color(0.95, 0.55, 0.15))
+				"amanojaku":
+					hud.show_event(tr("あまのじゃく登場!"), tr("ここから、スタンプが全部さかさまの意味で届く!"), Color(0.3, 0.65, 0.55))
+					hud.amano_intro()
 				"mirage":
 					hud.show_event(tr("蜃気楼!"), tr("見えているものが、本物とはかぎらない…"), Color(0.2, 0.6, 0.85))
 					hud.mirage_shimmer(GameConfig.MIRAGE_SHIMMER)

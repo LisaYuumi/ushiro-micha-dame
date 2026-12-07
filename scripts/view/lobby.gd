@@ -950,7 +950,7 @@ func set_members(list: Array) -> void:
 
 
 # --- テストメニュー(隠し。GameConfig.TEST_MENU_ENABLED のときだけ) ---
-const TEST_EVENTS := ["blackout", "teacher", "prankster", "mirage", "none"]
+const TEST_EVENTS := ["blackout", "amanojaku", "prankster", "mirage", "none"]
 const TEST_ROLES := ["", "oni", "minion", "normal"]
 const TEST_MIRAGE := ["", "real", "fake"]
 
@@ -973,8 +973,8 @@ static func test_event_name(k: String) -> String:
 	match k:
 		"blackout":
 			return "停電"
-		"teacher":
-			return "先生の見回り"
+		"amanojaku":
+			return "あまのじゃく"
 		"prankster":
 			return "いたずらっ子"
 		"mirage":

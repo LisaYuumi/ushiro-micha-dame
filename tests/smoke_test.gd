@@ -57,6 +57,7 @@ func _initialize() -> void:
 	_test_player_oni_rounds_finish()
 	_test_match_next_oni_is_loser()
 	_test_rounds_and_test_mode()
+	_test_amanojaku()
 	_test_match_scores_and_end()
 	_test_titles()
 	_test_heavier_items_slow_the_chaser()
@@ -869,7 +870,7 @@ func _test_titles() -> void:
 			ok = false
 	_check(ok, "称号: 理由の文は称号ごとに2〜3通り")
 	# すごい称号は金色、それ以外は紫
-	var gold := ["名探偵", "名演技賞", "野生の勘", "韋駄天", "忍者", "フェイクの達人", "逃げ足No.1", "バナナ職人", "真実を見た人"]
+	var gold := ["名探偵", "名演技賞", "野生の勘", "韋駄天", "忍者", "フェイクの達人", "逃げ足No.1", "バナナ職人", "真実を見た人", "あまのじゃくマスター"]
 	var tone_ok := true
 	for d in Titles.LIST + Titles.EXTRA:
 		if (d["tone"] == "good") != (d["title"] in gold):
@@ -1868,6 +1869,104 @@ func _play_round_with_bots(s: GameState, b: BotBrain) -> Dictionary:
 	return {}
 
 
+## あまのじゃく!: 逆の組み合わせ・届く言葉・本当かウソか(届いた言葉で)・マーク・ボット・称号・候補
+func _test_amanojaku() -> void:
+	_check(Stamps.opposite(Stamps.SAFE) == Stamps.DROPPED and Stamps.opposite(Stamps.DROPPED) == Stamps.SAFE
+			and Stamps.opposite(Stamps.TRUST) == Stamps.SAFE and GameState.flip_stamp(Stamps.SAFE) == Stamps.DROPPED,
+			"逆の言葉は1か所(いたずらっ子と同じ)")
+	for k in Stamps.ALL:
+		_check(Stamps.says_look(Stamps.opposite(Stamps.press_for(k))) == Stamps.says_look(k), "あまのじゃく: %s を届けるには press_for を押す" % k)
+	# 候補: 先生の見回りはオフ。あまのじゃくは教室・夜の教室
+	_check("teacher" in GameConfig.EVENTS_OFF, "先生の見回りはオフ")
+	_check("amanojaku" in GameConfig.EVENTS_BY_STAGE["classroom"] and "amanojaku" in GameConfig.EVENTS_BY_STAGE["night"]
+			and not ("amanojaku" in GameConfig.EVENTS_BY_STAGE["beach"]), "あまのじゃくは教室・夜の教室")
+	for seed_value in 30:
+		var c := GameState.new()
+		c.stage = "classroom"
+		c.start_match(seed_value)
+		_check(c.event_kind != "teacher", "先生の見回りは起きない")
+	# テストの試合で、1ラウンド目にあまのじゃく
+	var s := GameState.new()
+	s.test_mode = true
+	s.test_event = "amanojaku"
+	s.test_role = "normal"
+	s.start_match(11)
+	# 始まる前に送った言葉は、そのまま届く
+	var me := s.local_player_id
+	var targets := []
+	for a in s.actors:
+		if a.role == GameState.Role.SEATED and a.id != me and s.can_see_behind(s.get_actor(me).seat_index, a.seat_index):
+			targets.append(a.id)
+	_check(targets.size() >= 2, "送る相手がいる")
+	for i in 30:
+		s.tick(STEP)
+	if not s.amano_on and targets.size() >= 2:
+		s.send_stamp(me, targets[0], Stamps.SAFE)
+		var st0: Dictionary = (s.active_stamps[targets[0]] as Array)[-1]
+		_check(st0["kind"] == Stamps.SAFE and not st0["amano"], "あまのじゃくの前に送った言葉は、そのまま")
+	for i in 3000:
+		if s.amano_on or s.phase != GameState.Phase.WALKING:
+			break
+		s.tick(STEP)
+	_check(s.amano_on, "あまのじゃくが1ラウンド目に始まる")
+	var started := false
+	for e in s.take_events():
+		if e.get("type") == "event" and e.get("kind") == "amanojaku":
+			started = true
+	_check(started, "あまのじゃくのお知らせ")
+	if s.amano_on and targets.size() >= 2:
+		var t: GameState.Actor = s.get_actor(targets[1])
+		var behind := s.has_handkerchief_behind(t)
+		# 本当のことを届けたい: 逆を押す
+		var want := Stamps.DROPPED if behind else Stamps.SAFE
+		s.send_stamp(me, t.id, Stamps.press_for(want))
+		var st: Dictionary = (s.active_stamps[t.id] as Array)[-1]
+		_check(st["kind"] == want and st["amano"] and st["orig"] == Stamps.press_for(want), "あまのじゃく: 押した言葉の逆が届く(マークつき)")
+		_check(st["truthful"], "あまのじゃく: 本当かウソかは届いた言葉で")
+		_check(int((s.match_stats.get(me, {}) as Dictionary).get("amano_sent", 0)) == 1 and int((s.match_stats.get(me, {}) as Dictionary).get("amano_slip", 0)) == 0, "あまのじゃくの回数")
+		# 参加者に送る形: 押した言葉は本人だけ
+		var other: int = targets[0]
+		var view: Dictionary = s.snapshot(other)
+		var lst: Array = (view["stamps"] as Dictionary).get(t.id, []) if view.has("stamps") else []
+		if not lst.is_empty():
+			_check(lst[-1]["orig"] == lst[-1]["kind"], "押した言葉は送った本人にだけ")
+		_check(s.snapshot(-1).get("amano_on", false), "あまのじゃくの状態を送る")
+		_check(bool(s._public_stamp_log()[-1].get("amano", false)), "証拠の記録にもマーク")
+		# 逆にするのを忘れた(ウソが届いた)
+		var t2: GameState.Actor = null
+		for id in targets:
+			if id != t.id and s.stamp_block_reason(me, id) == "":
+				t2 = s.get_actor(id)
+		if t2:
+			var b2 := s.has_handkerchief_behind(t2)
+			s.send_stamp(me, t2.id, Stamps.DROPPED if b2 else Stamps.SAFE)
+			var st2: Dictionary = (s.active_stamps[t2.id] as Array)[-1]
+			_check(not st2["truthful"] and int(s.match_stats[me].get("amano_slip", 0)) == 1, "逆にするのを忘れたらウソ(うっかり)")
+	# 称号
+	var stats := {0: {"amano_sent": 3}, 1: {"amano_sent": 1, "amano_slip": 1, "amano_words": ["平気", "落ちてる"]}}
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var got := []
+	for i in 10:
+		for t3 in Titles.decide(stats, [0, 1, 2, 3, 4], "classroom", rng, {}):
+			got.append(t3["title"])
+	_check("あまのじゃくマスター" in got and "うっかりさん" in got, "あまのじゃくの称号(%s)" % str(got))
+	# ボット: あまのじゃくのラウンドを最後まで動かしてもエラーにならない
+	var sb := GameState.new()
+	sb.test_mode = true
+	sb.test_event = "amanojaku"
+	sb.start_match(12)
+	var b := BotBrain.new()
+	b.reset(12)
+	var r := _play_round_with_bots(sb, b)
+	_check(not r.is_empty(), "あまのじゃくのラウンドがボットで最後まで進む")
+	var amano_n := 0
+	for st4 in sb.stamp_log:
+		if st4.get("amano", false):
+			amano_n += 1
+	_check(amano_n > 0, "ボットもあまのじゃくの間に言葉を送る(%d)" % amano_n)
+
+
 ## ラウンド数(3/5)・落とし物の選び方・イベントのラウンド・最終ラウンド・テストの試合・最初の鬼の決め方
 func _test_rounds_and_test_mode() -> void:
 	# 3ラウンド: 落とし物は1番軽いものから、軽い順に3つ。イベントは2か3ラウンド目
@@ -1894,7 +1993,7 @@ func _test_rounds_and_test_mode() -> void:
 	s3.round_index = 1
 	_check(not s3.is_final_round(), "3ラウンドの2ラウンド目は最終ラウンドではない")
 	# テストの試合: 選んだイベントが1ラウンド目に必ず
-	for ev in ["blackout", "teacher", "prankster", "mirage"]:
+	for ev in ["blackout", "amanojaku", "prankster", "mirage"]:
 		var t := GameState.new()
 		t.stage = "beach" if ev == "mirage" else "classroom"
 		t.test_mode = true

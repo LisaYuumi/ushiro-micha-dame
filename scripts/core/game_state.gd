@@ -168,6 +168,8 @@ var _last_prank_angle := -INF
 var prank_log: Array = []
 ## ネタばらしの回想(いたずらっ子は何を書きかえた?!)を見せている間(ルールを動かす人が「次へ」で始め、終わったら次のラウンドへ)
 var prank_reveal_on := false
+## あまのじゃく!: 始まってからラウンドの終わりまで true(この間に送ったスタンプは逆の意味で届く)
+var amano_on := false
 ## 試合が終わったあとの「次の舞台」(ルーム主が記念写真の画面で選ぶ。"" = まだ選んでいない / "random" = おまかせ)
 var next_stage := ""
 ## ボットの言い直しの予定 [{"at"(ラウンドの秒), "sender", "target", "kind"}]
@@ -691,6 +693,7 @@ func _begin_round(seat_ids: Array, oni: int) -> void:
 	_last_prank_angle = -INF
 	prank_log = []
 	prank_reveal_on = false
+	amano_on = false
 	_bot_fixes = []
 	mirage_on = false
 	mirage_true = []
@@ -703,6 +706,9 @@ func _begin_round(seat_ids: Array, oni: int) -> void:
 	mirage_replay = {}
 	if round_index == event_round and not (event_kind in ["blackout", "lightning", "mirage"]):
 		_event_angle = oni_angle + TAU * rng.randf_range(GameConfig.BLACKOUT_START_LAPS_MIN, GameConfig.BLACKOUT_START_LAPS_MAX)
+		if event_kind == "amanojaku":
+			# (あまのじゃくは、ラウンドの後半にあまのじゃくの時間が残るように早めに)
+			_event_angle = oni_angle + TAU * rng.randf_range(GameConfig.AMANO_START_LAPS_MIN, GameConfig.AMANO_START_LAPS_MAX)
 	var step := TAU / seat_count
 	next_seat_crossing = ceilf(oni_angle / step) * step
 	if oni_is_player:
@@ -855,7 +861,7 @@ func set_looking_back(actor_id: int, value: bool) -> void:
 			# (振り向いた瞬間に頭の上に届いていた言葉を、投票の画面で再現するために覚えておく)
 			var seen := []
 			for st in shown:
-				seen.append({"sender": st["sender"], "kind": st["kind"]})
+				seen.append({"sender": st["sender"], "kind": st["kind"], "amano": st.get("amano", false)})
 			round_otetsuki_seen[actor_id] = seen
 		if shell_seat >= 0 and shell_seat == a.seat_index:
 			# カモメの貝がらにだまされた
@@ -1076,9 +1082,20 @@ func send_stamp(sender_id: int, target_id: int, kind: String) -> bool:
 	if sender.stamps_left > 0:
 		sender.stamps_left -= 1
 	sender.stamped_targets.append(target_id)
+	# あまのじゃく: 押した言葉の逆が届く。本当かウソかは「届いた言葉」で決める
+	var pressed := kind
+	var amano := amano_on
+	if amano:
+		kind = Stamps.opposite(pressed)
 	# 本当のことを言ったか(あとで点数に使う)。「信じて!」は「見ろ」の意味として扱う。
 	# (蜃気楼の間は、送った人に見えていたもので決める。蜃気楼のせいで間違えた言葉はウソにしない)
 	var truthful := Stamps.says_look(kind) == perceived_item_behind(sender_id, target)
+	if amano and stamp_role_of(sender_id) == "normal":
+		# あまのじゃくの称号: まちがえずに本当のことを届けた回数/逆にするのを忘れてウソを届けた回数(手下と鬼は除く)
+		_stat(sender_id, "amano_sent")
+		if not truthful:
+			_stat(sender_id, "amano_slip")
+			_set_words(sender_id, "amano_words", [Texts.stamp(pressed), Texts.stamp(kind)])
 	var mirage_word := mirage_on and not mirage_done and not mirage_sees_real(sender_id) and Stamps.says_look(kind) \
 			and target.seat_index in mirage_fakes_shown
 	if mirage_on and not mirage_done and mirage_sees_real(sender_id) and truthful \
@@ -1125,8 +1142,9 @@ func send_stamp(sender_id: int, target_id: int, kind: String) -> bool:
 		active_stamps[target_id] = []
 	active_stamps[target_id].append({
 		"kind": shown_kind,
-		"orig": kind,
+		"orig": pressed if amano else kind,
 		"prank": pranked,
+		"amano": amano,
 		"mirage": mirage_word,
 		"sender": sender_id,
 		# 点数は、送ったときの役で決まる(普通の人/手下/鬼)
@@ -1140,8 +1158,8 @@ func send_stamp(sender_id: int, target_id: int, kind: String) -> bool:
 		"scorable": seat_pass_age[target.seat_index] <= GameConfig.STAMP_SCORE_RECENT_PASS,
 	})
 	# (ほかの人には、書き換えたあとの言葉を、ふつうの言葉と同じタイミングで届ける)
-	events.append({"type": "stamp", "sender": sender_id, "target": target_id, "kind": shown_kind})
-	stamp_log.append({"sender": sender_id, "target": target_id, "kind": shown_kind, "truthful": truthful, "t": _round_time})
+	events.append({"type": "stamp", "sender": sender_id, "target": target_id, "kind": shown_kind, "amano": amano})
+	stamp_log.append({"sender": sender_id, "target": target_id, "kind": shown_kind, "truthful": truthful, "t": _round_time, "amano": amano})
 	return true
 
 
@@ -1526,6 +1544,7 @@ func snapshot(viewer: int = -1) -> Dictionary:
 		"stamps": _stamps_for(viewer),
 		# いたずらっ子・蜃気楼(人ごとに見えるものがちがう。だれが本物を見ているかは本人のことだけ)
 		"prank_on": prank_on,
+		"amano_on": amano_on,
 		"mirage_on": mirage_on,
 		"mirage_done": mirage_done,
 		"mirage_real": mirage_sees_real(viewer) if viewer >= 0 else true,
@@ -1631,6 +1650,7 @@ func apply_snapshot(s: Dictionary) -> void:
 	result = s["result"]
 	active_stamps = s["stamps"]
 	prank_on = s.get("prank_on", false)
+	amano_on = s.get("amano_on", false)
 	mirage_on = s.get("mirage_on", false)
 	mirage_done = s.get("mirage_done", false)
 	mirage_true = [local_player_id] if bool(s.get("mirage_real", true)) and mirage_on else []
@@ -1803,6 +1823,8 @@ func _start_event(kind: String) -> void:
 			gust_left = GameConfig.GUST_TIME
 		"chime":
 			chime_on = true
+		"amanojaku":
+			amano_on = true
 		"prankster":
 			prank_on = true
 			var players := 0
@@ -1840,6 +1862,7 @@ func _stamps_for(viewer: int) -> Dictionary:
 		for st in active_stamps[id]:
 			var c: Dictionary = (st as Dictionary).duplicate()
 			if int(c["sender"]) != viewer:
+				# (押した言葉は送った本人だけが知る: いたずらっ子の書き換え前・あまのじゃくの逆にする前)
 				c["orig"] = c["kind"]
 				c["prank"] = false
 			c.erase("mirage")
@@ -1850,9 +1873,9 @@ func _stamps_for(viewer: int) -> Dictionary:
 
 # --- いたずらっ子! ---
 
-## 逆の意味の言葉: 見るな(平気)→ 見ろ(落ちてる)、見ろ(落ちてる・信じて)→ 見るな(平気)
+## 逆の意味の言葉(Stamps.opposite。あまのじゃくと同じ組み合わせ)
 static func flip_stamp(kind: String) -> String:
-	return Stamps.DROPPED if kind == Stamps.SAFE else Stamps.SAFE
+	return Stamps.opposite(kind)
 
 
 ## この言葉を書き換えるか: いたずらっ子のラウンドで、回数が残っていて、その人はまだ書き換えられていなくて、
@@ -2011,10 +2034,10 @@ func evidence_received(actor_id: int) -> Array:
 				continue
 			var t: float = st.get("t", -1.0)
 			if t >= round_drop_t - 0.001 and (round_found_t < 0.0 or t <= round_found_t + 0.001):
-				out.append({"sender": int(st["sender"]), "kind": st["kind"]})
+				out.append({"sender": int(st["sender"]), "kind": st["kind"], "amano": st.get("amano", false)})
 	elif round_otetsuki_seen.has(actor_id):
 		for st in round_otetsuki_seen[actor_id]:
-			out.append({"sender": int(st["sender"]), "kind": st["kind"]})
+			out.append({"sender": int(st["sender"]), "kind": st["kind"], "amano": st.get("amano", false)})
 	if out.size() > GameConfig.STAMP_SLOTS:
 		out = out.slice(out.size() - GameConfig.STAMP_SLOTS)
 	return out
@@ -2024,7 +2047,7 @@ func evidence_received(actor_id: int) -> Array:
 func _public_stamp_log() -> Array:
 	var out := []
 	for st in stamp_log:
-		out.append({"sender": st["sender"], "target": st["target"], "kind": st["kind"], "t": st.get("t", -1.0)})
+		out.append({"sender": st["sender"], "target": st["target"], "kind": st["kind"], "t": st.get("t", -1.0), "amano": st.get("amano", false)})
 	return out
 
 

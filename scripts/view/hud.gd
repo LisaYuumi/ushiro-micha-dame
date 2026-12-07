@@ -968,7 +968,21 @@ func _make_card(st: Dictionary, txt: String, col: Color) -> Dictionary:
 	box.add_theme_constant_override("separation", 0)
 	card.add_child(box)
 	var from := UiStyle.label(tr("%sから") % str(st["sender"]), GameConfig.STAMP_CARD_FROM_FONT, GameConfig.COLOR_INK)
-	box.add_child(from)
+	if st.get("amano", false):
+		# あまのじゃくが出てきたあとに届いた(逆になった)言葉: 角にあまのじゃくの小さなマーク
+		var row := HBoxContainer.new()
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_theme_constant_override("separation", 4)
+		from.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		from.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		row.add_child(from)
+		var mk := AmanojakuImp.new()
+		mk.custom_minimum_size = Vector2(GameConfig.STAMP_CARD_FROM_FONT + 10, GameConfig.STAMP_CARD_FROM_FONT + 10)
+		mk.size = mk.custom_minimum_size
+		row.add_child(mk)
+		box.add_child(row)
+	else:
+		box.add_child(from)
 	# 言葉は意味の色(見ろ系=赤、見るな系=青)
 	var l := UiStyle.label(txt, GameConfig.STAMP_CARD_FONT, HeadOverlay.kind_color(str(st["kind"])))
 	l.add_theme_constant_override("outline_size", 0)
@@ -1661,6 +1675,80 @@ func set_prankster(on: bool) -> void:
 	var rank_w := _rank_pill.size.x + 10.0 if _rank_pill and _rank_pill.visible else 0.0
 	_corner_imp.position = Vector2(vp.x - UiStyle.SAFE - 64.0 - 14.0 - rank_w - 54.0, 10.0 + sin(Time.get_ticks_msec() / 300.0) * 2.0)
 	_corner_imp.visible = not _vote_screen
+
+
+## あまのじゃく!: 始まりに大きく飛び出してきて「いまから、はんたい言葉〜!」と言い、
+## そのあとラウンドが終わるまで画面のすみ(いたずらっ子と同じ、右上の帯の中)に小さく残る
+var _corner_amano: AmanojakuImp
+var _amano_intro: AmanojakuImp
+var _amano_say: PanelContainer
+var _amano_intro_on := false
+
+
+func set_amanojaku(on: bool) -> void:
+	if not on or _amano_intro_on:
+		if _corner_amano:
+			_corner_amano.visible = false
+		return
+	if _corner_amano == null:
+		_corner_amano = AmanojakuImp.new()
+		_corner_amano.custom_minimum_size = Vector2(54, 54)
+		_corner_amano.size = _corner_amano.custom_minimum_size
+		add_child(_corner_amano)
+	_corner_amano.position = _amano_corner_pos()
+	_corner_amano.visible = not _vote_screen
+
+
+func _amano_corner_pos() -> Vector2:
+	var vp := get_viewport().get_visible_rect().size
+	var rank_w := _rank_pill.size.x + 10.0 if _rank_pill and _rank_pill.visible else 0.0
+	return Vector2(vp.x - UiStyle.SAFE - 64.0 - 14.0 - rank_w - 54.0, 10.0 + sin(Time.get_ticks_msec() / 300.0) * 2.0)
+
+
+## あまのじゃくの登場: 画面の下からぴょんと飛び出す → 吹き出し「いまから、はんたい言葉〜!」→ 画面のすみへ小さくなって移る
+func amano_intro() -> void:
+	if _amano_intro == null:
+		_amano_intro = AmanojakuImp.new()
+		add_child(_amano_intro)
+		_amano_say = PanelContainer.new()
+		_amano_say.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var st := UiStyle.box(Color.WHITE, true, 18, 3)
+		st.set_content_margin_all(10)
+		_amano_say.add_theme_stylebox_override("panel", st)
+		var l := UiStyle.label(tr("いまから、はんたい言葉〜!"), 28, GameConfig.COLOR_INK)
+		_amano_say.add_child(l)
+		add_child(_amano_say)
+	var vp := get_viewport().get_visible_rect().size
+	var big := Vector2(150, 150)
+	_amano_intro.size = big
+	_amano_intro.scale = Vector2.ONE
+	_amano_intro.visible = true
+	_amano_intro.talking = true
+	_amano_intro_on = true
+	var land := Vector2(vp.x * 0.16, vp.y - big.y - 40.0)
+	_amano_intro.position = Vector2(land.x, vp.y + 10.0)
+	_amano_say.visible = false
+	_amano_say.reset_size()
+	_amano_say.position = Vector2(land.x + big.x - 6.0, land.y + 4.0)
+	AudioDirector.sfx("amano_jump", -3.0)
+	var tw := _amano_intro.create_tween()
+	tw.tween_property(_amano_intro, "position", land + Vector2(0, -50), 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_amano_intro, "position", land, 0.22).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func() -> void:
+		_amano_say.visible = true
+		_amano_say.scale = Vector2(0.6, 0.6)
+		_amano_say.pivot_offset = Vector2(0, _amano_say.size.y)
+		_amano_say.create_tween().tween_property(_amano_say, "scale", Vector2.ONE, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT))
+	tw.tween_interval(maxf(GameConfig.AMANO_INTRO_TIME - 0.5 - 0.45, 0.3))
+	tw.tween_callback(func() -> void:
+		_amano_say.visible = false
+		_amano_intro.talking = false)
+	# (画面のすみへ、小さくなりながら移る)
+	tw.tween_property(_amano_intro, "position", _amano_corner_pos(), 0.45).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.parallel().tween_property(_amano_intro, "scale", Vector2(54.0 / big.x, 54.0 / big.y), 0.45)
+	tw.tween_callback(func() -> void:
+		_amano_intro.visible = false
+		_amano_intro_on = false)
 
 
 ## 蜃気楼!の始まり: 画面のふちが1秒ほど、弱くゆらゆらする(3D の上だけ)

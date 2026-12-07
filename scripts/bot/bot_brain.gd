@@ -146,7 +146,12 @@ func _consider_stamps(state: GameState, me: GameState.Actor) -> void:
 		elif st["sender"] == state.oni_id:
 			# 鬼のスタンプはだいたい嘘なので、あまり信用しない
 			w = GameConfig.BOT_ONI_STAMP_WEIGHT
-		vote += w if Stamps.says_look(st["kind"]) else -w
+		var look := Stamps.says_look(st["kind"])
+		if st.get("amano", false) and rng.randf() < GameConfig.AMANO_BOT_MISREAD:
+			# あまのじゃく: 届いた言葉がそのまま本当の意味(送った人が逆にしてくれている)。
+			# でも、ときどき頭がこんがらがって、さらに逆に読んでしまう(うっかり)
+			look = not look
+		vote += w if look else -w
 	var p := Personalities.params(me.personality)
 	var need: float = p["threshold"]
 	if me.looks_left <= 1:
@@ -285,6 +290,9 @@ func _update_stamp(state: GameState, a: GameState.Actor, delta: float) -> void:
 	var kind := Stamps.SAFE
 	if say_look:
 		kind = Stamps.DROPPED if rng.randf() < 0.65 else Stamps.TRUST
+	if state.amano_on and rng.randf() >= GameConfig.AMANO_BOT_FORGET:
+		# あまのじゃく: 届けたい意味の逆を押す(ときどき、逆にするのを忘れる)
+		kind = Stamps.press_for(kind)
 	state.send_stamp(a.id, target.id, kind)
 
 

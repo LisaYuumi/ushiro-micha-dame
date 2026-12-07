@@ -17,7 +17,7 @@
 
 訳さないもの: 人の名前の例(あおい)、書道の字の飾り(友・夢・花)、絵文字。
 
-## 一覧(659)
+## 一覧(669)
 
 | キー(日本語の元の文) | 英語 |
 |---|---|
@@ -368,6 +368,16 @@
 | 本当は落としていなかった! | Nothing was really dropped! |
 | ・ |  /  |
 | 鬼やりたい!🙋 | I want to be oni!🙋 |
+| あまのじゃく | Topsy-Turvy |
+| あまのじゃく登場! | Topsy-Turvy! |
+| ここから、スタンプが全部さかさまの意味で届く! | From now on, every stamp arrives with the opposite meaning! |
+| いまから、はんたい言葉〜! | Now everything's backwards~! |
+| あまのじゃくマスター | Topsy-Turvy Master |
+| あまのじゃくの中で、%d回とも本当のことを届けた | Got the truth through all %d times during Topsy-Turvy |
+| さかさま言葉でも、まちがえずに %d回伝えた | Flipped every word right, %d times |
+| うっかりさん | Oopsie |
+| 「%s」を押して「%s」が届いちゃった | Pressed "%s" and "%s" arrived |
+| 逆にするのを忘れて「%s」→「%s」 | Forgot to flip it: "%s" → "%s" |
 | 最初に鬼をやる | Be the first oni |
 | ラウンド: | Rounds: |
 | ラウンド: %d | Rounds: %d |

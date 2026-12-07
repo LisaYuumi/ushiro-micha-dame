@@ -472,13 +472,26 @@ const TITLE_DELAY := 3.0
 # --- 1試合に1回のイベント(ラウンド2〜4のどこか。BLACKOUT_ROUND_MIN〜MAX。始まる時は停電と同じ BLACKOUT_START_LAPS_*) ---
 ## ステージごとに起きるイベント(この中からランダム。同じイベントは2試合続けて起きにくい)
 const EVENTS_BY_STAGE := {
-	"classroom": ["blackout", "teacher", "prankster"],
-	"night": ["teacher", "prankster", "lightning"],
+	"classroom": ["blackout", "teacher", "prankster", "amanojaku"],
+	"night": ["teacher", "prankster", "lightning", "amanojaku"],
 	"beach": ["prankster", "mirage", "gust", "gull", "chime"],
 }
 ## いまは起こさないイベント(コードは残してある。ここから外すと、また候補になる)。
 ## このイベントでしか出ない称号(Titles の "event")も出さない
-const EVENTS_OFF := ["lightning", "gust", "chime", "gull"]
+const EVENTS_OFF := ["lightning", "gust", "chime", "gull", "teacher"]
+
+# --- あまのじゃく!(教室・夜の教室): 途中から、全員が送るスタンプが逆の意味(Stamps.opposite)で届く ---
+## 始まるまでに鬼が歩く周の割合(この範囲でランダム。ラウンドの後半に、あまのじゃくの時間がちゃんと残るように早め)
+const AMANO_START_LAPS_MIN := 0.2
+const AMANO_START_LAPS_MAX := 0.45
+## ボットのうっかり: 送るときに逆にするのを忘れる確率/受け取ったときに読みまちがえる(逆に読んでしまう)確率
+const AMANO_BOT_FORGET := 0.2
+const AMANO_BOT_MISREAD := 0.2
+## 送った本人の画面で、吹き出しがくるっと回って届く言葉に変わる時間(秒)と、始まりの登場の長さ(秒)
+const AMANO_FLIP_TIME := 0.5
+const AMANO_INTRO_TIME := 2.2
+## あまのじゃくマスター: あまのじゃくの間に何回以上送っていて(全部本当)
+const AMANO_MASTER_MIN := 2
 
 # --- いたずらっ子!(教室・海辺・夜の教室): 送った言葉が、勝手に逆の意味に書き換えられる ---
 ## 1ラウンドに書き換える回数(同じ人は1回まで)。座っている人が4人以下のときは PRANK_COUNT_SMALL
