@@ -216,3 +216,21 @@ static func tap_buttons(event: InputEvent, buttons: Array) -> bool:
 			btn.get_viewport().set_input_as_handled()
 			return true
 	return false
+
+
+## ボタンのまん中に⚙の絵(歯車)を描く。文字の⚙は、スマホのフォントによっては□になるので絵で描く
+## k: 大きさ(1.0 で直径およそ 34px)。shift: まん中からのずらし
+static func add_gear_icon(b: Control, k := 1.0, shift := Vector2.ZERO) -> void:
+	var g := Control.new()
+	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	g.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	g.draw.connect(func() -> void:
+		var c := g.size / 2.0 + shift
+		for i in 8:
+			var t := TAU * i / 8.0
+			var d := Vector2(cos(t), sin(t))
+			var side := Vector2(-d.y, d.x) * 5.0 * k
+			g.draw_colored_polygon(PackedVector2Array([c + d * 9 * k - side, c + d * 9 * k + side, c + d * 17 * k + side * 0.7, c + d * 17 * k - side * 0.7]), GameConfig.COLOR_INK)
+		g.draw_circle(c, 12.0 * k, GameConfig.COLOR_INK)
+		g.draw_circle(c, 5.0 * k, GameConfig.COLOR_PAPER))
+	b.add_child(g)

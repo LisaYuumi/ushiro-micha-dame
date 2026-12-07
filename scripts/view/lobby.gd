@@ -290,8 +290,10 @@ func _build_entrance() -> void:
 	tw.tween_property(bubble, "scale", Vector2(1.08, 1.08), 0.5).set_trans(Tween.TRANS_SINE)
 	tw.tween_property(bubble, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_SINE)
 	# 右上の⚙(言語・音の大きさ・バージョン)
-	var gear := _button("⚙", func() -> void: _show("settings"), Vector2(80, 80))
+	# (文字の⚙はスマホのフォントで□になることがあるので、ゲーム中と同じ歯車の絵を描く)
+	var gear := _button("", func() -> void: _show("settings"), Vector2(80, 80))
 	UiStyle.button(gear, false, 40)
+	UiStyle.add_gear_icon(gear, 1.3, Vector2(-2, -3))
 	gear.anchor_left = 1.0
 	gear.anchor_right = 1.0
 	gear.offset_left = -UiStyle.SAFE - 80

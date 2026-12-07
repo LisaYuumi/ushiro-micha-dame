@@ -333,19 +333,7 @@ const ACCENT_ACTIONS := ["look_back", "oni_drop"]
 
 ## ⚙の絵(歯車)
 func _add_gear_icon(b: Button) -> void:
-	var g := Control.new()
-	g.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	g.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	g.draw.connect(func() -> void:
-		var c := g.size / 2.0 + Vector2(-1, -2)
-		for k in 8:
-			var t := TAU * k / 8.0
-			var d := Vector2(cos(t), sin(t))
-			var side := Vector2(-d.y, d.x) * 5.0
-			g.draw_colored_polygon(PackedVector2Array([c + d * 9 - side, c + d * 9 + side, c + d * 17 + side * 0.7, c + d * 17 - side * 0.7]), GameConfig.COLOR_INK)
-		g.draw_circle(c, 12.0, GameConfig.COLOR_INK)
-		g.draw_circle(c, 5.0, GameConfig.COLOR_PAPER))
-	b.add_child(g)
+	UiStyle.add_gear_icon(b, 1.0, Vector2(-1, -2))
 
 
 ## ⚙メニュー: やり直し・役を変えて新試合・上から見る・ボットの性格の表示・あそびかた・とじる
