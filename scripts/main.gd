@@ -747,6 +747,10 @@ func _physics_process(delta: float) -> void:
 	var voting := showing_result and state.voting_open and not state.match_over
 	var revealing := showing_result and not state.voting_open and state.reveal_left >= 0.0 and not state.match_over
 	view.set_vote_view(voting or revealing, state)
+	# 勝敗が出たあと、投票の前(「鬼のかち!」「つかまえた!」): 全体が見える正面の1つの角度(見逃しの演出が終わってから)
+	var prank_on: bool = _prank_reveal != null and is_instance_valid(_prank_reveal)
+	view.set_result_view(showing_result and not voting and not revealing and not state.match_over and not prank_on
+			and _tutorial == null and not view.in_ceremony(), state)
 	_update_evidence(voting, revealing)
 	_update_recap(voting)
 	_update_prank_reveal()
@@ -791,6 +795,7 @@ func _physics_process(delta: float) -> void:
 		for r in [hud.send_panel_rect(), hud.vote_button_rect(), hud.my_cards_rect()]:
 			if (r as Rect2).has_area():
 				blocked.append(r)
+		blocked.append_array(hud.reason_rects())
 		ov.set_blocked(blocked)
 	# 先生の見回り: 送るバーを薄く/よそ見の間は明るく「今だ!」
 	hud.set_send_teacher(state.teacher_blocks(state.local_player_id), state.teacher_writing() and _i_can_stamp())
@@ -1211,6 +1216,12 @@ func _show_match_result() -> void:
 	if _match_shown_serial == state.round_serial:
 		return
 	_match_shown_serial = state.round_serial
+	# (いたずらっ子・蜃気楼のネタばらしが残っていたら、ボタンごとすぐ消す)
+	if _prank_reveal and is_instance_valid(_prank_reveal):
+		if _prank_reveal.has_method("close"):
+			_prank_reveal.close()
+		_prank_reveal.queue_free()
+	_prank_reveal = null
 	# 手下の発表の表示(投票の矢印・指マーク・「だましきった!」などの吹き出し・スポットライト)は、ここで全部消す
 	if _reveal and is_instance_valid(_reveal):
 		_reveal.queue_free()
@@ -1231,6 +1242,7 @@ func _show_match_result() -> void:
 			top_name = _name(ids[i])
 		var row := _score_row_for(ids[i], state.scores, false)
 		row["mark"] = "★" if rank == 1 else tr("%d位") % rank
+		row["place"] = rank
 		row["title_id"] = ids[i]
 		rows.append(row)
 	hud.hide_message()

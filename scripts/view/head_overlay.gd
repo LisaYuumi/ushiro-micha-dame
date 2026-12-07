@@ -288,6 +288,8 @@ func _set_vote_marks(item_top: Vector3, oops: Array, on: bool) -> void:
 		_item_mark.add_theme_color_override("font_outline_color", GameConfig.COLOR_INK)
 		_item_mark.add_theme_constant_override("outline_size", 12)
 		_item_mark.visible = false
+		# (▼は吹き出しより手前に)
+		_item_mark.z_index = 5
 		add_child(_item_mark)
 	elif item_top == Vector3.INF and _item_mark:
 		_fade_free(_item_mark, on)
@@ -468,6 +470,13 @@ func update(state: GameState, cam: Camera3D) -> void:
 	# (投票の証拠は、名札はよけない。頭の真上から離さないように、ほかの証拠と⚙だけよける)
 	var ev_placed: Array[Rect2] = [Rect2(Vector2(vp.x - GEAR_SIZE.x, 0), GEAR_SIZE)]
 	ev_placed.append_array(_blocked)
+	# (落とし物の▼とハンカチの場所。証拠の吹き出しは、ここに重ならないように少し上にずらす)
+	var item_rect := Rect2()
+	if _vote_on and _item_mark and _item_mark_pos != Vector3.INF and not cam.is_position_behind(_item_mark_pos):
+		var ip0 := cam.unproject_position(_item_mark_pos)
+		var ms0 := _item_mark.get_combined_minimum_size()
+		var iw := maxf(ms0.x, 70.0)
+		item_rect = Rect2(Vector2(ip0.x - iw * 0.5, ip0.y - ms0.y - 16.0), Vector2(iw, ms0.y + 16.0 + 36.0))
 	# (プレイ中: 言葉の吹き出しが、座っている人の頭や顔にかぶらないように、頭の範囲もよける。歩いている鬼はよけない)
 	var oni_areas: Array[Rect2] = []
 	if not _vote_on:
@@ -533,6 +542,16 @@ func update(state: GameState, cam: Camera3D) -> void:
 		# (投票の証拠は、頭のすぐ上から離さない。2人がとなり同士のときだけ、横に並べる)
 		if _vote_on:
 			r = _fit(r, vp, top, ev_placed, 18.0, 9, 1.05)
+			# ▼とハンカチに重なるなら、重ならなくなるまで上へ(それでも重なるときは、その分だけ横へ)
+			if item_rect.has_area() and r.intersects(item_rect):
+				var up := r
+				up.position.y = item_rect.position.y - r.size.y - 4.0
+				if up.position.y >= top:
+					r = up
+				else:
+					var side := 1.0 if r.get_center().x >= item_rect.get_center().x else -1.0
+					r.position.x = (item_rect.end.x + 4.0) if side > 0.0 else (item_rect.position.x - r.size.x - 4.0)
+					r.position.x = clampf(r.position.x, UiStyle.SAFE, vp.x - UiStyle.SAFE - r.size.x)
 			ev_placed.append(r)
 		elif _bubble_offset.has(id):
 			# プレイ中: 場所は出た瞬間に1回だけ決めて、そのあとは動かさない(頭の上からのずれをそのまま使う。
@@ -541,8 +560,10 @@ func update(state: GameState, cam: Camera3D) -> void:
 			r.position.x = clampf(r.position.x, UiStyle.SAFE, vp.x - UiStyle.SAFE - r.size.x)
 			r.position.y = clampf(r.position.y, top, vp.y - r.size.y - 6.0)
 		else:
+			# プレイ中: 頭のすぐ上から離さない(遠くの席の人でも)。重なりそうなら、少しだけ上か横にずらす。
+			# (前は、重ならない場所を遠くまでさがして、頭から離れた黒板のあたりにかたまることがあった)
 			var base := r
-			r = _fit(r, vp, top, placed, h * 0.3 + 6.0, 13, 0.7)
+			r = _fit_near(r, vp, top, placed)
 			_bubble_offset[id] = r.position - base.position
 		placed.append(r)
 		# 鬼が前を通って重なっている間は、動かさずに少し薄くする
@@ -800,6 +821,29 @@ func flash_tag(id: int) -> void:
 	tw.tween_property(p, "scale", Vector2(1.3, 1.3), 0.1)
 	tw.tween_property(p, "scale", Vector2.ONE, 0.25)
 	tw.parallel().tween_property(p, "self_modulate", Color.WHITE, 0.6)
+
+
+## 頭のすぐ上の近くだけで、重なりのいちばん少ない場所(重なりの広さと、頭からのずれの両方で決める)
+func _fit_near(base: Rect2, vp: Vector2, top: float, placed: Array[Rect2]) -> Rect2:
+	var sz := base.size
+	var best := base
+	var best_cost := INF
+	for dy in GameConfig.STAMP_NEAR_DY:
+		for dxk in [0.0, -0.3, 0.3, -0.55, 0.55]:
+			var r := base
+			r.position += Vector2(float(dxk) * sz.x, float(dy))
+			r.position.x = clampf(r.position.x, UiStyle.SAFE, vp.x - UiStyle.SAFE - sz.x)
+			r.position.y = clampf(r.position.y, top, vp.y - sz.y - 6.0)
+			var cost := 0.0
+			for q in placed:
+				var inter := q.grow(2.0).intersection(r)
+				if inter.has_area():
+					cost += inter.get_area()
+			cost += (absf(r.position.x - base.position.x) + absf(r.position.y - base.position.y) * 1.5) * GameConfig.STAMP_NEAR_WEIGHT
+			if cost < best_cost:
+				best_cost = cost
+				best = r
+	return best
 
 
 func _fit(base: Rect2, vp: Vector2, top: float, placed: Array[Rect2], step: float, tries: int, side := 0.7) -> Rect2:

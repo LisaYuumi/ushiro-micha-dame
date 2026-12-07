@@ -782,6 +782,7 @@ func score_pop(text: String, color: Color, reason: String = "") -> void:
 	tw.parallel().tween_property(l, "position:y", l.position.y - 8.0, 0.6)
 	tw.tween_property(l, "modulate:a", 0.0, 0.2)
 	tw.tween_callback(l.queue_free)
+	l.z_index = 5
 	_score_pill.pivot_offset = _score_pill.size * 0.5
 	var tp := _score_pill.create_tween()
 	tp.tween_property(_score_pill, "scale", Vector2(1.12, 1.12), 0.08)
@@ -792,6 +793,15 @@ func score_pop(text: String, color: Color, reason: String = "") -> void:
 var _reasons: Array[Control] = []
 
 
+## 点が入った理由のふきだしのある場所(頭の上の吹き出しは、ここをよける)
+func reason_rects() -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for p in _reasons:
+		if is_instance_valid(p):
+			out.append(Rect2(p.position, p.size).grow(4.0))
+	return out
+
+
 func _add_reason(text: String, color: Color) -> void:
 	var p := UiStyle.pill(text, 22)
 	UiStyle.set_bg(p.get_theme_stylebox("panel") as StyleBoxFlat, color)
@@ -799,6 +809,8 @@ func _add_reason(text: String, color: Color) -> void:
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(p)
 	p.reset_size()
+	# (頭の上の吹き出しより手前に)
+	p.z_index = 5
 	_reasons.append(p)
 	_layout_reasons(true)
 	p.modulate.a = 0.0

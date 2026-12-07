@@ -373,6 +373,7 @@ func sync(state: GameState, delta: float) -> void:
 	_apply_vote_scene_actors()
 	_update_missed_scene(state, delta)
 	_update_seat_camera(state, delta)
+	_update_result_view()
 	_update_vote_view(state, delta)
 	_update_ceremony(delta)
 	_update_events(state, delta)
@@ -423,7 +424,10 @@ func sync(state: GameState, delta: float) -> void:
 		_sand_fx.emitting = false
 	var tucker := _tucker
 	_tucker = null
-	if _item_head_id >= 0 and _actor_nodes.has(_item_head_id):
+	if _cer_mode != "":
+		# 試合の終わりの演出(表彰台・称号・記念写真)では、落とし物はどこにも出さない
+		_handkerchief.visible = false
+	elif _item_head_id >= 0 and _actor_nodes.has(_item_head_id):
 		# 見逃した人は、落とし物を頭にのせたまま(次のラウンドで消える)
 		var hm := _actor_nodes[_item_head_id] as CharacterModel
 		var head := hm.bone_world("DEF-head").origin
@@ -444,7 +448,8 @@ func sync(state: GameState, delta: float) -> void:
 	if tucker != _tucker and tucker and is_instance_valid(tucker):
 		tucker.set_tuck(false)
 	_hide_item_if_not_visible_to_me(state)
-	_update_night_item(state, delta, holder != null and _item_head_id < 0)
+	if _cer_mode == "":
+		_update_night_item(state, delta, holder != null and _item_head_id < 0)
 	_apply_vote_scene_item()
 	_update_footsteps(state)
 	_update_ambience(delta)
@@ -2174,6 +2179,13 @@ func _update_obstacles(state: GameState) -> void:
 		node.position = state.obstacle_position(ob)
 		# 通り道に横向きに置く(正面がコースの向き)
 		node.rotation.y = ang - PI / 2.0
+		# 試合の終わりの演出(表彰台・記念写真)では、追いかけっこの障害物(バケツ・椅子など)も片づける
+		if _cer_mode != "":
+			node.visible = false
+			node.set_meta("cer_hid", true)
+		elif node.get_meta("cer_hid", false):
+			node.visible = true
+			node.set_meta("cer_hid", false)
 	for id in _obstacle_nodes.keys():
 		if not alive.has(id):
 			(_obstacle_nodes[id] as Node3D).queue_free()
@@ -2748,6 +2760,9 @@ func set_vote_view(on: bool, state: GameState = null) -> void:
 	_vote_pair = []
 	if _vote_eye >= 0:
 		set_vote_eye(-1)
+	if not on:
+		_prank_scene = false
+		_prank_saved = {}
 	_set_vote_scene(state if on else null)
 	if on:
 		var cam := get_viewport().get_camera_3d()
@@ -2755,6 +2770,8 @@ func set_vote_view(on: bool, state: GameState = null) -> void:
 		_top_cam.fov = 55.0
 		_top_cam.global_transform = _vote_from
 		_top_cam.make_current()
+		# (「鬼のかち!」の全体のカメラから、真上の投票のカメラへ、なめらかに(途中で切りかえない))
+		_start_cam_blend(GameConfig.VOTE_CAM_BLEND_TIME)
 	else:
 		_reveal_faces.clear()
 		if _seat_cam:
@@ -2766,6 +2783,8 @@ var _vote_focus := -1
 
 
 func set_vote_focus(id: int) -> void:
+	if id != _vote_focus:
+		_start_cam_blend(0.6)
 	_vote_focus = id
 
 
@@ -2779,8 +2798,11 @@ var _vote_eye_look := -1
 var _vote_pair: Array = []
 
 
-func set_vote_pair(a: int, b: int = -1) -> void:
-	_vote_pair = [a, b] if a >= 0 and b >= 0 else []
+func set_vote_pair(a: int, b: int = -1, blend: float = 0.8) -> void:
+	var want := [a, b] if a >= 0 and b >= 0 else []
+	if want != _vote_pair:
+		_start_cam_blend(blend)
+	_vote_pair = want
 
 
 func _vote_pair_transform(a: int, b: int, wide: Transform3D) -> Transform3D:
@@ -2791,6 +2813,9 @@ func _vote_pair_transform(a: int, b: int, wide: Transform3D) -> Transform3D:
 	dir.y = 0.0
 	dir = dir.normalized() if dir.length() > 0.01 else Vector3(0, 0, 1)
 	var dist := clampf(pa.distance_to(pb) * 0.7 + 2.4, 3.0, 8.0)
+	# (壁の外に出ないように)
+	var up := (dir + Vector3(0, 0.62, 0))
+	dist = minf(dist, _vote_cam_max_dist(mid, up.normalized()) / up.length())
 	var pos := mid + dir * dist + Vector3(0, dist * 0.62, 0)
 	return Transform3D.IDENTITY.translated(pos).looking_at(mid + Vector3(0, 0.5, 0), Vector3.UP)
 
@@ -2856,9 +2881,82 @@ func _update_vote_view(state: GameState, delta: float) -> void:
 		want = _vote_pair_transform(int(_vote_pair[0]), int(_vote_pair[1]), want)
 	if _vote_focus >= 0:
 		want = _vote_focus_transform(_vote_focus, want)
-	# (なめらかに近づく。振り返りの演出で、寄ったり引いたりする)
-	var k := 1.0 - exp(-delta * 3.2)
-	_top_cam.global_transform = _top_cam.global_transform.interpolate_with(want, k)
+	# (ねらいが変わったら、その時のカメラから決まった時間でなめらかに動く。動き終わったらぴたりと止める)
+	if _blend_k < 1.0:
+		_blend_k = minf(_blend_k + delta / _blend_time, 1.0)
+		var e := _blend_k * _blend_k * (3.0 - 2.0 * _blend_k)
+		_top_cam.global_transform = _blend_from.interpolate_with(want, e)
+	else:
+		_top_cam.global_transform = want
+
+
+## カメラを、今の位置から次のねらいへ time 秒でなめらかに動かす(投票・回想のカメラ)
+var _blend_from := Transform3D.IDENTITY
+var _blend_k := 1.0
+var _blend_time := 1.0
+
+
+func _start_cam_blend(time: float) -> void:
+	if _top_cam == null:
+		return
+	_blend_from = _top_cam.global_transform
+	_blend_k = 0.0
+	_blend_time = maxf(time, 0.01)
+
+
+## カメラが動き終わったか(回想の吹き出しは、止まってから並べる)
+func cam_settled() -> bool:
+	return _blend_k >= 1.0
+
+
+# --- 勝敗が出たあと、投票の前(「鬼のかち!」「つかまえた!」など): 全体が見える、正面(黒板の反対側)の少し上からの1つの角度 ---
+var _result_view := false
+var _result_cam := Transform3D.IDENTITY
+
+
+func set_result_view(on: bool, state: GameState = null) -> void:
+	if on == _result_view:
+		return
+	_result_view = on
+	if on and state:
+		_result_cam = _fit_result_camera(state)
+	elif not on and not _vote_view and _cer_mode == "" and not is_missed_scene_playing() and _seat_cam:
+		# (次のラウンドなど: ふだんの自分のカメラに戻す)
+		_seat_cam.make_current()
+
+
+## 全員の頭と足もとが入る、正面の少し上からのカメラ(教室の壁の外には出ない。人の頭よりずっと上なので、キャラにぶつからない)
+func _fit_result_camera(state: GameState) -> Transform3D:
+	var base := Vector3(0, 0, 1)
+	var heads: Array[Vector3] = []
+	var chests: Array[Vector3] = []
+	for a in state.actors:
+		var m := _actor_nodes.get(a.id) as CharacterModel
+		if m == null:
+			continue
+		heads.append(m.global_position + Vector3(0, 1.9, 0))
+		chests.append(m.global_position)
+	var vp := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280, 720)
+	var aspect := vp.x / maxf(vp.y, 1.0)
+	var tan_v := tan(deg_to_rad(55.0) / 2.0)
+	var y_top := 1.0 - 2.0 * VOTE_CAM_TOP_PX / vp.y
+	var x_lim := 1.0 - 2.0 * VOTE_CAM_SIDE_PX / vp.x
+	var dir := (base * cos(RESULT_CAM_PITCH) + Vector3.UP * sin(RESULT_CAM_PITCH)).normalized()
+	var t := _fit_vote_distance(dir, base, heads, chests, tan_v, aspect, y_top, x_lim)
+	if t == Transform3D.IDENTITY:
+		t = _vote_cam_at_dist(Vector3(0, 0.6, 0), dir, _vote_cam_max_dist(Vector3(0, 0.6, 0), dir))
+	return t
+
+
+func _update_result_view() -> void:
+	if not _result_view or _vote_view or _cer_mode != "" or is_missed_scene_playing() or _top_cam == null:
+		return
+	_top_cam.fov = 55.0
+	_top_cam.global_transform = _result_cam
+	if get_viewport().get_camera_3d() != _top_cam:
+		_top_cam.make_current()
+	if _overlay:
+		_overlay.visible = visible
 
 
 ## 投票の画面は、ラウンドの場面を再現する(見た目だけ): 全員を自分の席(ラウンドの始めの並び)に戻して座らせ、
@@ -2889,8 +2987,12 @@ func set_prank_scene(on: bool, oni_id: int = -1, oni_pos: Vector3 = Vector3.INF,
 		_vote_item_pos = Vector3.INF
 	elif _prank_scene:
 		_prank_scene = false
-		_vote_scene = _prank_saved.get("scene", _vote_scene)
-		_vote_item_pos = _prank_saved.get("item", Vector3.INF)
+		# (投票の画面がもう終わっていたら(最後のラウンドで、すぐ試合の終わりの演出になったとき)、元に戻さない。
+		#  戻すと、全員が席に座ったまま動かなくなり、表彰台の場面でカメラの前をふさいでいた)
+		if _vote_view:
+			_vote_scene = _prank_saved.get("scene", _vote_scene)
+			_vote_item_pos = _prank_saved.get("item", Vector3.INF)
+		_prank_saved = {}
 		_vote_item_top = Vector3.INF
 
 
@@ -3018,6 +3120,8 @@ const VOTE_CAM_TOP_PX := 150.0
 ## 大事な人の頭の上に、吹き出しを1つ積むための高さ(m)
 const VOTE_CAM_BUBBLE_ROOM := 0.3
 const VOTE_CAM_SIDE_PX := 110.0
+## 勝敗のあとの全体のカメラ(正面)の見下ろす角度(ラジアン。約32度)
+const RESULT_CAM_PITCH := 0.56
 var _vote_cam_cache := Transform3D.IDENTITY
 var _vote_cam_at := -100000
 
@@ -3275,7 +3379,9 @@ const CAM_CLEAR_RADIUS := 0.95
 func _hide_near_camera(state: GameState) -> void:
 	var cam := get_viewport().get_camera_3d()
 	# (追いかけっこの間だけ。見逃しの顔のアップなど、わざと近くから映す場面では隠さない)
-	if cam == null or state.phase != GameState.Phase.CHASE:
+	# (勝敗のあとの全体のカメラ・投票・試合の終わりの演出でも、カメラのすぐ前に来た人は隠す)
+	var wide := (_result_view or _vote_view or _cer_mode != "") and not is_missed_scene_playing() and _vote_eye < 0
+	if cam == null or (state.phase != GameState.Phase.CHASE and not wide):
 		_restore_cam_hidden()
 		return
 	var eye := cam.global_position
@@ -3760,9 +3866,17 @@ func ceremony_end() -> void:
 
 
 func _cer_start() -> void:
-	var cam := get_viewport().get_camera_3d()
+	# 最初のカメラは、表彰台の少し引いた位置から(前は今のカメラ(自分の席の目線など)から動き始めて、
+	# 自分やとなりの人の体の中から始まり、背中が画面いっぱいに映ることがあった)
 	_top_cam.fov = 42.0
-	_top_cam.global_transform = cam.global_transform if cam else _top_cam.global_transform
+	_top_cam.global_transform = _cer_cam_transform("wide")
+	_top_cam.make_current()
+	_result_view = false
+	# 落とし物は全部片づける(頭にのせたまま・手に持ったままにしない)
+	_item_head_id = -1
+	_missed_sit.clear()
+	_ms.clear()
+	_end_close_up()
 	_top_cam.make_current()
 	# 椅子は隠す(集まる人や台の前に入らないように)
 	for c in _chairs:
@@ -3854,8 +3968,15 @@ func _update_ceremony(delta: float) -> void:
 		mv["t"] = float(mv["t"]) + delta / float(mv["time"])
 	if get_viewport().get_camera_3d() != _top_cam:
 		_top_cam.make_current()
+	var want := _cer_cam_transform(_cer_cam)
+	var k := clampf(_cer_t / CAM_MOVE_TIME, 0.0, 1.0)
+	k = k * k * (3.0 - 2.0 * k)
+	_top_cam.global_transform = _cer_from.interpolate_with(want, k)
+
+
+func _cer_cam_transform(kind: String) -> Transform3D:
 	var want := _top_cam.global_transform
-	match _cer_cam:
+	match kind:
 		"podium":
 			var c := Vector3(0, 1.0, PHOTO_Z)
 			want = Transform3D.IDENTITY.translated(c + Vector3(0, 0.8, 6.0)).looking_at(c + Vector3(0, 0.15, 0), Vector3.UP)
@@ -3879,9 +4000,7 @@ func _update_ceremony(delta: float) -> void:
 		"photo":
 			var pos := _cer_center + Vector3(0, 0.35, _cer_dist)
 			want = Transform3D.IDENTITY.translated(pos).looking_at(_cer_center + Vector3(0, 0.05, 0), Vector3.UP)
-	var k := clampf(_cer_t / CAM_MOVE_TIME, 0.0, 1.0)
-	k = k * k * (3.0 - 2.0 * k)
-	_top_cam.global_transform = _cer_from.interpolate_with(want, k)
+	return want
 
 
 ## 画面のこの位置にいる人の id(自分以外。だれでも。いなければ -1)。投票でタップした人

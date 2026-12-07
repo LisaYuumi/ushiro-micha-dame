@@ -3,8 +3,11 @@ extends CanvasLayer
 ## いたずらっ子のネタばらし: その時の場面を再現する「回想シーン」(いたずらっ子のラウンドで、書き換えが1つ以上あったときだけ)。
 ## 投票の結果の画面を「次へ」で閉じたあと(矢印・「+1」「手下!」などは消してから)、順位の一覧の前に。書き換え1件ずつ(全部・最大3件)。
 ## - 画面全体をセピア色(投票前の「さっきの場面を思い出してみよう」と同じ)。上に「いたずらっ子は何を書きかえた?!」と「1 / 3」だけ
-## - カメラは輪の全体が見える少し上からの視点のまま動かさない(投票の場面のカメラ)。全員その時の席に座り、鬼はその時の場所に立つ
-## - 全員の名札(自分は「(あなた)」つき)と、その時みんなの頭の上に出ていた言葉(受け取っていた言葉)をそのまま出す(どれも同じ見た目)
+## - 投票の画面(真上)から入るときは、0.5秒でセピア色に変わりながら、送った人と届いた人が両方入るカメラへなめらかに動く。
+##   件が変わるときも、なめらかに動く。全員その時の席に座り、鬼はその時の場所に立つ
+## - 全員の名札(自分は「(あなた)」つき)と、その時みんなの頭の上に出ていた言葉(受け取っていた言葉)を出す(1人最大3枚、小さめ)。
+##   場面は止まっているので、カメラが止まったときに1回だけ並べ方を決める(となりの人の吹き出し・名札・ボタンに重ならないように、上や横にずらす)
+## - 結果の文字(「お手つき!」「気づかなかった…」)は、届いた人の名札の下(重なるときは画面の下のまん中)
 ## 1件の再現(ゆっくり。文字の説明は出さない):
 ##   1. 送った人が手をふって、その人の席から紙飛行機が届く人の席へ飛ぶ(送った人の頭の上には何も出さない)
 ##   2. 届いた人の頭の上で開いて、本当に送った言葉のまま出る
@@ -87,7 +90,10 @@ func setup(state: GameState, view: WorldView, _hud: Hud) -> void:
 	layer = 3
 	_items = split_items(state)
 	# 背景(床・壁・物)だけセピア色。キャラ・落とし物・吹き出しは色のまま(だれがだれか分かるように)
-	Toon.set_bg_sepia(1.0)
+	# (投票の画面から、0.5秒でじわっとセピア色に変わる)
+	Toon.set_bg_sepia(0.0)
+	_sepia_tw = create_tween()
+	_sepia_tw.tween_method(func(v: float) -> void: Toon.set_bg_sepia(v), 0.0, 1.0, GameConfig.PRANK_REVEAL_ENTER_TIME)
 	var vp := _vp()
 	_title = _big_label(tr("いたずらっ子は何を書きかえた?!"), 40, Color("C2412F"))
 	_title.position = Vector2(0, 16)
@@ -102,12 +108,15 @@ func setup(state: GameState, view: WorldView, _hud: Hud) -> void:
 	_imp = PrankImp.new()
 	_imp.size = Vector2(IMP_SIZE, IMP_SIZE)
 	_imp.visible = false
+	_imp.z_index = 3
 	add_child(_imp)
 	_laugh = _big_label(tr("にしし"), 32, Color("FF6B9A"))
 	_laugh.visible = false
+	_laugh.z_index = 3
 	add_child(_laugh)
 	_pop_label = _big_label("", 36, Color("C2412F"))
 	_pop_label.visible = false
+	_pop_label.z_index = 3
 	add_child(_pop_label)
 	_skip = _button(tr("スキップ ▶▶"), false)
 	_skip.anchor_left = 1.0
@@ -151,6 +160,10 @@ func setup(state: GameState, view: WorldView, _hud: Hud) -> void:
 	_trail.draw.connect(_draw_trail)
 	add_child(_trail)
 	move_child(_trail, 0)
+	# (ボタンと待つ文字は、名札や吹き出しより手前に)
+	for c in [_skip, _next, _wait]:
+		move_child(c, -1)
+		(c as CanvasItem).z_index = 4
 	_next_item()
 
 
@@ -172,10 +185,10 @@ func _draw_trail() -> void:
 		var seg := a.distance_to(b)
 		var d := 0.0
 		while d < seg:
-			if fmod(acc + d, 22.0) < 1.0:
+			if fmod(acc + d, 26.0) < 1.0:
 				var p := a.lerp(b, d / seg)
-				_trail.draw_circle(p, 5.5, ink)
-				_trail.draw_circle(p, 4.0, col)
+				_trail.draw_circle(p, 7.5, ink)
+				_trail.draw_circle(p, 5.5, col)
 			d += 1.0
 		acc += seg
 
@@ -217,11 +230,14 @@ func _chip(sender: int, kind: String) -> Dictionary:
 	var p := PanelContainer.new()
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_theme_stylebox_override("panel", st)
-	var l := UiStyle.label("%s:%s" % [_plain_name(sender), HeadOverlay.stamp_text(_state, sender, kind)], 24, Color.WHITE)
+	var l := UiStyle.label("%s:%s" % [_plain_name(sender), HeadOverlay.stamp_text(_state, sender, kind)],
+			GameConfig.PRANK_REVEAL_CHIP_FONT, Color.WHITE)
 	l.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
 	p.add_child(l)
 	add_child(p)
-	return {"panel": p, "label": l, "style": st, "sender": sender, "scale": 1.0}
+	# (並べ方が決まるまでは出さない)
+	p.visible = false
+	return {"panel": p, "label": l, "style": st, "sender": sender, "scale": 1.0, "pos": Vector2.ZERO}
 
 
 func _clear_heads() -> void:
@@ -237,6 +253,8 @@ func _next_item() -> void:
 	_waiting_next = false
 	_next.visible = false
 	_clear_heads()
+	_placed = false
+	_pop_label.remove_meta("who")
 	if _plane and is_instance_valid(_plane):
 		_plane.queue_free()
 	_plane = null
@@ -262,15 +280,27 @@ func _next_item() -> void:
 			_view.set_prank_look(a.id, false)
 			_view.set_prank_gesture(a.id, "")
 		_view.set_prank_item_behind(_state, -1)
-		# (送った人と届いた人が両方入るくらいまで寄る。件が変わるときだけ、ゆっくり動く)
-		_view.set_vote_pair(int(it["sender"]), int(it["target"]))
-	# その時みんなの頭の上に出ていた言葉
+		# (送った人と届いた人が両方入るくらいまで寄る。投票の画面からは0.5秒、件が変わるときは少しゆっくり、なめらかに動く)
+		_view.set_vote_pair(int(it["sender"]), int(it["target"]),
+				GameConfig.PRANK_REVEAL_ENTER_TIME if _idx == 0 else GameConfig.PRANK_REVEAL_MOVE_TIME)
+	# その時みんなの頭の上に出ていた言葉(1人最大3枚。新しいものを残す。届く人は、届く1枚の分をあけておく)
 	var heads: Dictionary = it.get("heads", {})
+	var tid0 := int(it["target"])
 	for tid in heads:
 		var lst := []
-		for st in heads[tid]:
+		var src: Array = heads[tid]
+		var keep := GameConfig.PRANK_REVEAL_MAX_CHIPS - (1 if int(tid) == tid0 else 0)
+		for k in range(maxi(0, src.size() - keep), src.size()):
+			var st: Dictionary = src[k]
 			lst.append(_chip(int(st["sender"]), str(st["kind"])))
 		_heads[int(tid)] = lst
+	# 届く1枚(まだ出さない。紙ひこうきが着いたら開く)
+	_live = _chip(int(it["sender"]), str(it["orig"]))
+	_live["scale"] = 0.3
+	_live["pending"] = true
+	if not _heads.has(tid0):
+		_heads[tid0] = []
+	_heads[tid0].append(_live)
 
 
 func _process(delta: float) -> void:
@@ -295,8 +325,8 @@ func _run(it: Dictionary, delta: float) -> void:
 		_plane = PaperPlane.new()
 		var a := _state.get_actor(sid)
 		_plane.color = a.color if a else Color.WHITE
-		# (今の2倍くらいの大きさ)
-		_plane.scale = Vector2(2.0, 2.0)
+		# (見逃さないように大きく)
+		_plane.scale = Vector2.ONE * GameConfig.PRANK_REVEAL_PLANE_SCALE
 		add_child(_plane)
 		_plane.position = _head_point(sid)
 		_trail_pts = PackedVector2Array([_plane.position])
@@ -305,8 +335,8 @@ func _run(it: Dictionary, delta: float) -> void:
 	if _step == 1 and _plane and is_instance_valid(_plane):
 		var k := clampf((t - T_FLY) / (T_OPEN - T_FLY), 0.0, 1.0)
 		var from := _head_point(sid)
-		var to := _head_point(tid)
-		var p := from.lerp(to, k) + Vector2(0, -70.0 * sin(k * PI))
+		var to := _live_point(tid)
+		var p := from.lerp(to, k) + Vector2(0, -110.0 * sin(k * PI))
 		if (p - _plane.position).length() > 0.5:
 			_plane.rotation = (p - _plane.position).angle()
 		_plane.position = p
@@ -324,11 +354,9 @@ func _run(it: Dictionary, delta: float) -> void:
 		if _plane and is_instance_valid(_plane):
 			_plane.queue_free()
 		_plane = null
-		_live = _chip(sid, str(it["orig"]))
-		if not _heads.has(tid):
-			_heads[tid] = []
-		_heads[tid].append(_live)
+		_live.erase("pending")
 		_live["scale"] = 0.3
+		(_live["panel"] as Control).visible = _placed
 		AudioDirector.sfx("vote_pon", -6.0)
 	# 3. いたずらっ子がパッと現れる → 吹き出しを少し大きく → 消して書きかえる → にしし → 去る
 	if _step == 2 and t >= T_IMP:
@@ -340,9 +368,13 @@ func _run(it: Dictionary, delta: float) -> void:
 		_imp.create_tween().tween_property(_imp, "scale", Vector2.ONE, 0.18)
 		AudioDirector.sfx("eraser_pon", -8.0, 1.4)
 	if _step >= 2 and not _live.is_empty():
-		# 開いたとき小さく→ふつう。いたずらっ子が書きかえる間は少し大きく(消して書くところが見えるように)
-		var want := 1.6 if (_step >= 3 and t < T_LEAVE) else 1.0
+		# 開いたとき小さく→ふつう。いたずらっ子が書きかえる間は少し大きく(消して書くところが見えるように)。
+		# 大きい間だけ、いちばん手前に出す(書きかえ終わったら元の大きさ・元の重なりに戻す)
+		var big := _step >= 3 and t < T_LEAVE
+		var want := 1.6 if big else 1.0
 		_live["scale"] = move_toward(float(_live["scale"]), want, delta * 4.0)
+		var lp: Control = _live["panel"]
+		lp.z_index = 2 if big or float(_live["scale"]) > 1.01 else 0
 	if _step == 3 and t >= T_ERASE:
 		_step = 4
 		_imp.tool = "eraser"
@@ -399,6 +431,7 @@ func _pop_text(id: int, text: String) -> void:
 	_pop_label.text = text
 	_pop_label.reset_size()
 	_pop_label.set_meta("who", id)
+	_place_pop(id)
 	_pop(_pop_label)
 
 
@@ -420,7 +453,23 @@ func _head_point(id: int) -> Vector2:
 	return cam.unproject_position(p) if not cam.is_position_behind(p) else _vp() * 0.5
 
 
-## 名札(足もと)と、頭の上の言葉(下から積む。新しいものが上)を、毎フレーム場所合わせ
+## 吹き出しの並べ方を決めたか(カメラが止まったときに1回だけ)
+var _placed := false
+## 並べた吹き出しのかたまり(id -> Rect2)
+var _blocks := {}
+
+
+## 届く1枚が開く場所(並べ方が決まる前は頭の上)
+func _live_point(id: int) -> Vector2:
+	if _placed and not _live.is_empty():
+		var p: Vector2 = _live["pos"]
+		var c: Control = _live["panel"]
+		c.reset_size()
+		return p + Vector2(c.size.x * 0.5, c.size.y * 0.5)
+	return _head_point(id)
+
+
+## 名札(足もと)は毎フレーム場所合わせ。頭の上の言葉は、カメラが止まったら1回だけ並べ方を決めて、そのまま
 func _layout() -> void:
 	var cam := get_viewport().get_camera_3d()
 	if cam == null or _view == null:
@@ -436,18 +485,21 @@ func _layout() -> void:
 		var sp := cam.unproject_position(foot)
 		pill.reset_size()
 		pill.position = Vector2(clampf(sp.x - pill.size.x * 0.5, 4.0, vp.x - pill.size.x - 4.0), minf(sp.y + 4.0, vp.y - pill.size.y - 4.0)).floor()
-	for id in _heads:
-		var hp := _head_point(int(id))
-		var y := hp.y
-		for c in _heads[id]:
-			var p: PanelContainer = c["panel"]
-			p.reset_size()
-			var sc: float = c["scale"]
-			# (下のまん中を中心に大きくする。新しいものほど上)
-			p.pivot_offset = Vector2(p.size.x * 0.5, p.size.y)
-			p.scale = Vector2(sc, sc)
-			p.position = Vector2(clampf(hp.x - p.size.x * 0.5, 4.0, vp.x - p.size.x - 4.0), y - p.size.y).floor()
-			y -= p.size.y * sc + 3.0
+	if not _placed and _view.cam_settled():
+		_place_all()
+	if _placed:
+		for id in _heads:
+			for c in _heads[id]:
+				var p: PanelContainer = c["panel"]
+				p.reset_size()
+				var sc: float = c["scale"]
+				# (下のまん中を中心に大きくする)
+				p.pivot_offset = Vector2(p.size.x * 0.5, p.size.y)
+				p.scale = Vector2(sc, sc)
+				var slot: Vector2 = c["pos"]
+				var w: float = c.get("slot_w", p.size.x)
+				# (書きかえで文字の長さが変わっても、場所のまん中はそのまま)
+				p.position = Vector2(slot.x + (w - p.size.x) * 0.5, slot.y).floor()
 	if not _live.is_empty() and _imp.visible:
 		var lp: Control = _live["panel"]
 		var r := lp.get_global_rect()
@@ -461,12 +513,107 @@ func _layout() -> void:
 		_laugh.reset_size()
 		_laugh.position = _imp.position + Vector2(IMP_SIZE * 0.9, IMP_SIZE * 0.2)
 	if _pop_label.visible and _pop_label.has_meta("who"):
-		var hp2 := _head_point(int(_pop_label.get_meta("who")))
-		var top := hp2.y
-		if _heads.has(int(_pop_label.get_meta("who"))):
-			for c in _heads[int(_pop_label.get_meta("who"))]:
-				top = minf(top, (c["panel"] as Control).position.y)
-		_pop_label.position = Vector2(hp2.x - _pop_label.size.x * 0.5, top - _pop_label.size.y - 6.0)
+		_place_pop(int(_pop_label.get_meta("who")))
+
+
+## よけるもの: 名札・上の見出し・右下のボタン
+func _obstacles() -> Array[Rect2]:
+	var vp := _vp()
+	var out: Array[Rect2] = [Rect2(0, 0, vp.x, 72)]
+	for id in _tags:
+		var pill: Control = _tags[id]
+		if pill.visible:
+			out.append(Rect2(pill.position, pill.size).grow(3.0))
+	for b in [_skip, _next]:
+		out.append((b as Control).get_global_rect().grow(6.0))
+	return out
+
+
+static func _overlap(r: Rect2, list: Array[Rect2]) -> float:
+	var sum := 0.0
+	for o in list:
+		var i := r.intersection(o)
+		if i.has_area():
+			sum += i.get_area()
+	return sum
+
+
+## 頭の上の言葉の並べ方を決める(1回だけ)。届く人から順に、頭の上に置けるか試し、重なるなら上や横にずらす
+func _place_all() -> void:
+	_placed = true
+	_blocks.clear()
+	var vp := _vp()
+	var avoid := _obstacles()
+	var tid := int(_items[_idx]["target"]) if _idx < _items.size() else -1
+	var order: Array = _heads.keys()
+	# (届く人が先。そのあとは、画面の上の人から)
+	order.sort_custom(func(a, b) -> bool:
+		if int(a) == tid or int(b) == tid:
+			return int(a) == tid
+		return _head_point(int(a)).y < _head_point(int(b)).y)
+	for id in order:
+		var lst: Array = _heads[id]
+		if lst.is_empty():
+			continue
+		var w := 0.0
+		var h := 0.0
+		for c in lst:
+			var p: Control = c["panel"]
+			p.reset_size()
+			w = maxf(w, p.size.x)
+			h += p.size.y + 3.0
+		# (届く1枚は、書きかえで少し長くなることがあるので、横によゆう)
+		w += 12.0
+		h -= 3.0
+		var hp := _head_point(int(id))
+		var best := Rect2()
+		var best_cost := INF
+		for dy in [0.0, -16.0, -32.0, -48.0, -64.0, -84.0, -104.0, -128.0]:
+			for dxk in [0.0, -0.6, 0.6, -1.1, 1.1]:
+				var dx: float = float(dxk) * (w + 10.0)
+				var r := Rect2(hp.x - w * 0.5 + dx, hp.y - 6.0 - h + float(dy), w, h)
+				r.position.x = clampf(r.position.x, 4.0, vp.x - w - 4.0)
+				r.position.y = clampf(r.position.y, 76.0, vp.y - h - 4.0)
+				var cost := _overlap(r, avoid) * 50.0 + absf(dx) * 1.3 + absf(float(dy)) + r.get_center().distance_to(Vector2(hp.x, hp.y - h * 0.5)) * 0.2
+				if cost < best_cost:
+					best_cost = cost
+					best = r
+		avoid.append(best.grow(4.0))
+		_blocks[int(id)] = best
+		# 下から積む(古いものが下、新しいもの(届く1枚)がいちばん上)
+		var y := best.end.y
+		for c in lst:
+			var p: Control = c["panel"]
+			y -= p.size.y
+			c["pos"] = Vector2(best.position.x, y)
+			c["slot_w"] = best.size.x
+			y -= 3.0
+			if not c.get("pending", false):
+				p.visible = true
+
+
+## 結果の文字: 届いた人の名札の下。吹き出し・ボタンに重なるときは、画面の下のまん中
+func _place_pop(id: int) -> void:
+	var vp := _vp()
+	_pop_label.reset_size()
+	var sz := _pop_label.size
+	var pos := Vector2(vp.x * 0.5 - sz.x * 0.5, vp.y - sz.y - 96.0)
+	if _tags.has(id) and (_tags[id] as Control).visible:
+		var pill: Control = _tags[id]
+		var cand := Vector2(pill.position.x + pill.size.x * 0.5 - sz.x * 0.5, pill.position.y + pill.size.y + 4.0)
+		cand.x = clampf(cand.x, 4.0, vp.x - sz.x - 4.0)
+		var r := Rect2(cand, sz)
+		var hit: Array[Rect2] = []
+		for b in _blocks.values():
+			hit.append(b)
+		for b in [_skip, _next]:
+			hit.append((b as Control).get_global_rect())
+		for t in _tags:
+			if int(t) != id and (_tags[t] as Control).visible:
+				hit.append(Rect2((_tags[t] as Control).position, (_tags[t] as Control).size))
+		if r.end.y <= vp.y - 4.0 and _overlap(r, hit) <= 0.0:
+			pos = cand
+	_pop_label.position = pos.floor()
 
 
 ## 「次へ ▶」: 次の件へ(1件の途中なら、その件の終わりまでとばす)
@@ -502,22 +649,41 @@ func _input(event: InputEvent) -> void:
 		advance()
 
 
-func _finish() -> void:
+## すぐ全部消す(試合の終わりの演出に進むとき。finished は出さない)
+func close() -> void:
 	if _done:
 		return
 	_done = true
+	_hide_all()
+
+
+var _sepia_tw: Tween
+
+
+func _hide_all() -> void:
+	if _sepia_tw and _sepia_tw.is_valid():
+		_sepia_tw.kill()
 	_clear_heads()
-	for c in [_title, _count, _skip, _next, _imp, _laugh, _pop_label]:
+	for c in [_title, _count, _skip, _next, _imp, _laugh, _pop_label, _wait]:
 		(c as CanvasItem).visible = false
 	for id in _tags:
 		(_tags[id] as Control).visible = false
 	if _plane and is_instance_valid(_plane):
 		_plane.queue_free()
 	_trail_a = 0.0
+	if _trail:
+		_trail.queue_redraw()
 	Toon.set_bg_sepia(0.0)
 	if _view and is_instance_valid(_view):
 		_view.set_prank_scene(false)
 		_view.set_vote_pair(-1)
+
+
+func _finish() -> void:
+	if _done:
+		return
+	_done = true
+	_hide_all()
 	finished.emit()
 
 
@@ -527,6 +693,8 @@ func show_waiting() -> void:
 
 
 func _exit_tree() -> void:
+	if _sepia_tw and _sepia_tw.is_valid():
+		_sepia_tw.kill()
 	Toon.set_bg_sepia(0.0)
 	if _view and is_instance_valid(_view):
 		_view.set_prank_scene(false)

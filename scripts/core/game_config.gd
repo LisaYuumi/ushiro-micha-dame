@@ -515,6 +515,20 @@ const PRANK_BOT_TRUST_MULT := 0.75
 const PRANK_REVEAL_PACE := 1.0
 const PRANK_REVEAL_WAIT_MAX := 30.0
 ## 蜃気楼のネタばらし(左右の画面)のカメラ: 輪のまん中からのきょり・高さ(m)・横の見える角度(度)
+## プレイ中の頭の上の吹き出し: 頭のすぐ上からずらしてよい高さ(px。上へ)と、ずれの重さ(大きいほど、重なっても頭の近くを選ぶ)
+const STAMP_NEAR_DY := [0.0, -10.0, -20.0, -32.0, -44.0]
+const STAMP_NEAR_WEIGHT := 40.0
+## 「鬼のかち!」の全体のカメラから、真上の投票のカメラへ動く時間(秒)
+const VOTE_CAM_BLEND_TIME := 1.0
+## いたずらっ子の回想に入るとき: セピア色に変わりながら、回想のカメラへ動く時間(秒)
+const PRANK_REVEAL_ENTER_TIME := 0.5
+## いたずらっ子の回想: 件が変わるときのカメラの動く時間(秒)
+const PRANK_REVEAL_MOVE_TIME := 0.8
+## いたずらっ子の回想: 1人の頭の上に出す吹き出しの数の上限と、文字の大きさ
+const PRANK_REVEAL_MAX_CHIPS := 3
+const PRANK_REVEAL_CHIP_FONT := 19
+## いたずらっ子の回想: 紙ひこうきの大きさ(ふつうの何倍か)
+const PRANK_REVEAL_PLANE_SCALE := 4.0
 const MIRAGE_REVEAL_CAM_DIST := 4.6
 const MIRAGE_REVEAL_CAM_HEIGHT := 7.6
 const MIRAGE_REVEAL_CAM_FOV := 68.0

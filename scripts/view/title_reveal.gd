@@ -335,6 +335,15 @@ func _build_podium_ui() -> void:
 		var r: Dictionary = _rows[i]
 		var p := _pill(r, 24, 30)
 		p.visible = false
+		# (台の上の人には、名前の前に順位も出す。同じ点数なら同じ順位)
+		var place := int(r.get("place", i + 1))
+		var rl := UiStyle.label(tr("%d位") % place, 26, PLACE_COLORS[clampi(place - 1, 0, 2)])
+		rl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		rl.add_theme_color_override("font_outline_color", GameConfig.COLOR_INK)
+		rl.add_theme_constant_override("outline_size", 6)
+		var prow := p.get_child(0)
+		prow.add_child(rl)
+		prow.move_child(rl, 0)
 		_podium_ui.add_child(p)
 		_podium_tags[int(r["title_id"])] = {"panel": p, "score": int(r["score"]), "start": -1.0,
 				"label": p.get_meta("score_label"), "rank": i}
@@ -353,6 +362,10 @@ func _build_podium_ui() -> void:
 		flow.reset_size()
 		flow.size = flow.get_combined_minimum_size()
 		flow.position = Vector2((vp.x - flow.size.x) / 2.0, vp.y - flow.size.y - 18.0)
+
+
+## 1位・2位・3位の文字の色(金・銀・銅)
+const PLACE_COLORS := [Color("E0A820"), Color("A8B4C0"), Color("C0794A")]
 
 
 ## 名前と点数の札(自分はオレンジの枠と黄色)
