@@ -2951,7 +2951,8 @@ func set_result_view(on: bool, state: GameState = null) -> void:
 
 ## 全員の頭と足もとが入る、正面の少し上からのカメラ(教室の壁の外には出ない。人の頭よりずっと上なので、キャラにぶつからない)
 func _fit_result_camera(state: GameState) -> Transform3D:
-	var base := Vector3(0, 0, 1)
+	# (投票のカメラと同じ横の向きから。投票になったら、そのまま上へ上がるだけでつながる)
+	var base := _vote_cam_base(state)
 	var heads: Array[Vector3] = []
 	var chests: Array[Vector3] = []
 	for a in state.actors:
@@ -3160,32 +3161,39 @@ func vote_camera_transform(state: GameState) -> Transform3D:
 	return _vote_cam_cache
 
 
-func _fit_vote_camera(state: GameState) -> Transform3D:
+## 投票のカメラの横の向き(勝敗のあとの全体のカメラも同じ向き): 大事な人の反対側、いなければ自分の席のうしろ。
+## 場面の再現の前でも決められるように、ラウンドの始めの席の位置で数える
+func _vote_cam_base(state: GameState) -> Vector3:
 	var me := state.get_local_player()
 	var base := Vector3(0, 0, 1)
 	if me:
 		var p := me.position
-		if me.role == GameState.Role.OUT and me.home_seat >= 0 and me.home_seat < state.seat_positions.size():
-			p = state.seat_positions[me.home_seat]
-		elif me.role == GameState.Role.SEATED and me.seat_index >= 0:
-			p = state.seat_positions[me.seat_index]
+		var seat := state.round_lineup.find(me.id) if not state.round_lineup.is_empty() else -1
+		if seat >= 0 and seat < state.seat_positions.size():
+			p = state.seat_positions[seat]
 		if Vector2(p.x, p.z).length() > 0.3:
 			base = Vector3(p.x, 0.0, p.z).normalized()
 	var keys := state.evidence_key_ids()
-	# 大事な人がいれば、その人たちの反対側から見る(大事な人が奥に来て、顔と頭の上の吹き出しと、うしろの落とし物が見える)
-	var key_sum := Vector3.ZERO
+	var pts: Array[Vector3] = []
 	for id in keys:
-		if _vote_scene.has(id):
-			key_sum += _vote_scene[id]["pos"] as Vector3
-		elif _actor_nodes.has(id):
-			key_sum += (_actor_nodes[id] as Node3D).global_position
-	key_sum.y = 0.0
-	if key_sum.length() > 0.5:
-		base = -key_sum.normalized()
-	elif keys.size() >= 2 and _vote_scene.has(keys[0]):
-		# (2人が向かい合わせ: 2人とも横に見える向き)
-		var kp: Vector3 = _vote_scene[keys[0]]["pos"]
-		base = Vector3(kp.z, 0.0, -kp.x).normalized()
+		var seat := state.round_lineup.find(int(id))
+		if seat >= 0 and seat < state.seat_positions.size():
+			pts.append(state.seat_positions[seat])
+	var sum := Vector3.ZERO
+	for q in pts:
+		sum += q
+	sum.y = 0.0
+	if sum.length() > 0.5:
+		base = -sum.normalized()
+	elif pts.size() >= 2:
+		base = Vector3(pts[0].z, 0.0, -pts[0].x).normalized()
+	return base
+
+
+func _fit_vote_camera(state: GameState) -> Transform3D:
+	# 大事な人がいれば、その人たちの反対側から見る(大事な人が奥に来て、顔と頭の上の吹き出しと、うしろの落とし物が見える)
+	var base := _vote_cam_base(state)
+	var keys := state.evidence_key_ids()
 	# 映したい点: 全員の頭の上と足もと(名札)。大事な人(落とされた人・お手つきの人)は、頭の上の吹き出しの分も
 	var heads: Array[Vector3] = []
 	var chests: Array[Vector3] = []
