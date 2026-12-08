@@ -783,6 +783,9 @@ func _update_expression(state: GameState, a: GameState.Actor, model: CharacterMo
 		expr = CharacterModel.SMIRK
 	elif rf == "dazed":
 		expr = CharacterModel.NORMAL
+	elif rf != "":
+		# (そのほかは、表情の名前そのまま。蜃気楼のネタばらしのチーム分けの顔)
+		expr = rf
 	# 称号発表・記念写真の顔
 	var cf := _ceremony_face(a.id)
 	if cf != "":
@@ -793,7 +796,11 @@ func _update_expression(state: GameState, a: GameState.Actor, model: CharacterMo
 	# お手つきで抜けた人は放心の顔(ズッコケてから、体育座りしている間も)
 	var dazed := (_dazed.has(a.id) or a.otetsuki_count >= GameConfig.OTETSUKI_DAZED_COUNT or a.role == GameState.Role.OUT \
 			or _ms_dazed(a.id) or rf == "dazed") and cf == ""
-	model.set_fluster(CharacterModel.FLUSTER_MAX if dazed else mini(a.otetsuki_count, 2))
+	# (表情の名前をそのまま決めたとき(再現VTRなど)は、お手つきの崩れ顔にしない。その時の顔を見せる)
+	var plain := rf != "" and rf != "smirk" and rf != "dazed"
+	if plain:
+		dazed = false
+	model.set_fluster(CharacterModel.FLUSTER_MAX if dazed else (0 if plain else mini(a.otetsuki_count, 2)))
 	# 振り向いた瞬間にピョンと跳ねる
 	if a.looking_back and not _was_looking.get(a.id, false):
 		model.hop()
@@ -2764,6 +2771,7 @@ func set_vote_view(on: bool, state: GameState = null) -> void:
 	_vote_pair = []
 	if _vote_eye >= 0:
 		set_vote_eye(-1)
+	_vote_fixed = false
 	if not on:
 		_prank_scene = false
 		_prank_saved = {}
@@ -2824,15 +2832,64 @@ func _vote_pair_transform(a: int, b: int, wide: Transform3D) -> Transform3D:
 	return Transform3D.IDENTITY.translated(pos).looking_at(mid + Vector3(0, 0.5, 0), Vector3.UP)
 
 
-func set_vote_eye(id: int, look_at_id: int = -1) -> void:
+## turn > 0: 同じ人の目線のまま見る先だけ変えるとき、turn 秒でなめらかに首を回す。look_h: 見る人の足もとからの高さ(m)。
+## id == look_at_id(自分自身を見る): 目線ではなく、輪の内側の斜め上から、その人と席のうしろが見える位置(体は隠さない)
+## hfov > 0: 横の見える幅(度)を決める(再現VTR。-1 でやめたときに、ふつうの投票のカメラの見え方に戻す)
+func set_vote_eye(id: int, look_at_id: int = -1, turn: float = 0.0, look_h: float = 1.1, hfov: float = 0.0) -> void:
+	var same := id >= 0 and id == _vote_eye
+	if _top_cam:
+		if id >= 0 and hfov > 0.0:
+			_top_cam.keep_aspect = Camera3D.KEEP_WIDTH
+			_top_cam.fov = hfov
+		elif id < 0 and _top_cam.keep_aspect == Camera3D.KEEP_WIDTH:
+			_top_cam.keep_aspect = Camera3D.KEEP_HEIGHT
+			_top_cam.fov = 55.0
 	if _vote_eye >= 0 and _actor_nodes.has(_vote_eye):
 		(_actor_nodes[_vote_eye] as Node3D).visible = true
 	_vote_eye = id
 	_vote_eye_look = look_at_id
+	_vote_eye_h = look_h
 	if id >= 0 and _actor_nodes.has(id):
-		(_actor_nodes[id] as Node3D).visible = false
-		# (目線に切りかえるときは、すぐに。なめらかに動かすと、どこを見ているか分かりにくい)
-		_top_cam.global_transform = _vote_eye_transform(id, look_at_id)
+		(_actor_nodes[id] as Node3D).visible = id == look_at_id
+		if same and turn > 0.0:
+			_start_cam_blend(turn)
+		else:
+			# (目線に切りかえるときは、すぐに。なめらかに動かすと、どこを見ているか分かりにくい)
+			_blend_k = 1.0
+			_top_cam.global_transform = _vote_eye_transform(id, look_at_id)
+
+
+var _vote_eye_h := 1.1
+
+
+## 決まった場所からのカメラ(蜃気楼のネタばらしのチーム分けなど)。on = false でやめる
+var _vote_fixed := false
+var _vote_fixed_cam := Transform3D.IDENTITY
+
+
+func set_vote_fixed_cam(on: bool, t: Transform3D = Transform3D.IDENTITY) -> void:
+	_vote_fixed = on
+	_vote_fixed_cam = t
+	if on and _top_cam:
+		_blend_k = 1.0
+		_top_cam.global_transform = t
+
+
+## 回想の中: その人を立たせて、その場所・向きに置く(蜃気楼のネタばらしのチーム分け)
+func set_prank_lineup(id: int, pos: Vector3, yaw: float) -> void:
+	if _vote_scene.has(id):
+		_vote_scene[id]["pos"] = pos
+		_vote_scene[id]["yaw"] = yaw
+		_vote_scene[id]["stand"] = true
+		_vote_scene[id]["pose"] = "idle"
+		_vote_scene[id]["look"] = false
+
+
+## 椅子を見せる/隠す(チーム分けで、並んだ人の前に入らないように)
+func set_chairs_visible(on: bool) -> void:
+	for i in _chairs.size():
+		if is_instance_valid(_chairs[i]):
+			_chairs[i].visible = on and i != _hidden_chair
 
 
 func _scene_pos(id: int) -> Vector3:
@@ -2845,10 +2902,15 @@ func _scene_pos(id: int) -> Vector3:
 func _vote_eye_transform(id: int, look_at_id: int) -> Transform3D:
 	var foot := _scene_pos(id)
 	var inward := (-Vector3(foot.x, 0, foot.z)).normalized() if Vector2(foot.x, foot.z).length() > 0.01 else Vector3.FORWARD
+	if look_at_id == id:
+		# (自分自身: 輪の内側の斜め上から、自分と席のうしろの床が見えるように)
+		var side := inward.cross(Vector3.UP).normalized()
+		var from := foot + inward * 2.8 + side * 0.9 + Vector3(0, 2.2, 0)
+		return Transform3D.IDENTITY.translated(from).looking_at(foot - inward * 0.35 + Vector3(0, 0.75, 0), Vector3.UP)
 	var eye := foot + Vector3(0, 1.2, 0) + inward * 0.2
 	var look := Vector3(0, 0.8, 0)
 	if look_at_id >= 0:
-		look = _scene_pos(look_at_id) + Vector3(0, 1.1, 0)
+		look = _scene_pos(look_at_id) + Vector3(0, _vote_eye_h, 0)
 	return Transform3D.IDENTITY.translated(eye).looking_at(look, Vector3.UP)
 
 
@@ -2879,7 +2941,16 @@ func _update_vote_view(state: GameState, delta: float) -> void:
 	_vote_view_t += delta
 	var want := vote_camera_transform(state)
 	if _vote_eye >= 0:
-		_top_cam.global_transform = _vote_eye_transform(_vote_eye, _vote_eye_look)
+		var eye_t := _vote_eye_transform(_vote_eye, _vote_eye_look)
+		if _blend_k < 1.0:
+			# (同じ目線のまま、見る先へなめらかに首を回す)
+			_blend_k = minf(_blend_k + delta / _blend_time, 1.0)
+			var ek := _blend_k * _blend_k * (3.0 - 2.0 * _blend_k)
+			eye_t = _blend_from.interpolate_with(eye_t, ek)
+		_top_cam.global_transform = eye_t
+		return
+	if _vote_fixed:
+		_top_cam.global_transform = _vote_fixed_cam
 		return
 	if _vote_pair.size() == 2:
 		want = _vote_pair_transform(int(_vote_pair[0]), int(_vote_pair[1]), want)

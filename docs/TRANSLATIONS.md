@@ -361,13 +361,14 @@
 | ドクン…うしろを鬼が通っている! | Thump... the oni is right behind you! |
 | ドック | Ba- |
 | 蜃気楼のしょうたい! | The Mirage Revealed! |
-| %s には… | What %s saw… |
-| ほかのみんなには… | What everyone else saw… |
-| (本物が見えていた) | (saw the real thing) |
-| (蜃気楼が見えていた) | (saw the mirage) |
-| ニセモノ! | Fake! |
 | 蜃気楼チーム | Mirage team |
-| 本物! | Real! |
+| 真実チーム | Truth team |
+| 再現VTR | Replay |
+| %sから見ると… | As %s saw it… |
+| でも実際は…?! | But actually…?! |
+| 落ちてなーい!? | Nothing there!? |
+| 本物はこっち! | The real one is here! |
+| だまされた〜 | I got fooled~ |
 | 本当は落としていなかった! | Nothing was really dropped! |
 | ・ |  /  |
 | 鬼やりたい!🙋 | I want to be oni!🙋 |
@@ -453,7 +454,6 @@
 | 蜃気楼! | Mirage! |
 | 見えているものが、本物とはかぎらない… | What you see may not be real... |
 | 蜃気楼が晴れた! | The mirage cleared! |
-| %s がお手つき!<br>蜃気楼が晴れた | %s fell for it!<br>The mirage cleared |
 | ニセの落とし物の席の人 | Seat with the fake item |
 | いたずらっ子が、あなたの『%s』を『%s』に書き換えたよ!(%sに届いた) | The prankster changed your "%s" to "%s"! (sent to %s) |
 | にしし | Hee hee |

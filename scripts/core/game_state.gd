@@ -190,7 +190,8 @@ var mirage_done := false
 ## 蜃気楼のネタばらし用(勝敗が出たあとに全員へ): 本物が見えていた人・ニセの場所の席の人
 var mirage_true_shown: Array = []
 var mirage_fake_people: Array = []
-## 蜃気楼のネタばらし(左右の画面)で再現するための記録: {"start", "end", "fakes": [{"seat", "angle"}], "real": {"seat", "angle"} か {}}
+## 蜃気楼のネタばらし(再現VTR)で再現するための記録: {"start", "end", "fakes": [{"seat", "angle"}], "real": {"seat", "angle"} か {},
+##   "stamps": [{"sender", "target", "kind", "angle", "sender_name", "sender_oni"}], "cleared": {"actor", "seat", "angle", "name"} か {}}
 var mirage_replay: Dictionary = {}
 ## 砂のお城の大きさ(1 = はじめ。抱えて走ると砂がこぼれて小さくなり、転ぶと崩れてもっと小さくなる)
 var castle_size := 1.0
@@ -1178,7 +1179,8 @@ func send_stamp(sender_id: int, target_id: int, kind: String) -> bool:
 			"sender_name": sender.display_name, "sender_oni": sender_id == oni_id})
 	# 蜃気楼のしょうたいで、蜃気楼の間に送られた言葉を紙ひこうきで再現するために覚えておく
 	if mirage_on and not mirage_done and mirage_replay.has("stamps"):
-		(mirage_replay["stamps"] as Array).append({"sender": sender_id, "target": target_id, "kind": shown_kind})
+		(mirage_replay["stamps"] as Array).append({"sender": sender_id, "target": target_id, "kind": shown_kind,
+				"angle": oni_angle, "sender_name": sender.display_name, "sender_oni": sender_id == oni_id})
 	return true
 
 

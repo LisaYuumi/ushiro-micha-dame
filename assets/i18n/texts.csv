@@ -482,13 +482,14 @@ You can still send messages while sitting out"
 ドクン…うしろを鬼が通っている!,ドクン…うしろを鬼が通っている!,Thump... the oni is right behind you!
 ドック,ドック,Ba-
 蜃気楼のしょうたい!,蜃気楼のしょうたい!,The Mirage Revealed!
-%s には…,%s には…,What %s saw…
-ほかのみんなには…,ほかのみんなには…,What everyone else saw…
-(本物が見えていた),(本物が見えていた),(saw the real thing)
-(蜃気楼が見えていた),(蜃気楼が見えていた),(saw the mirage)
-ニセモノ!,ニセモノ!,Fake!
 蜃気楼チーム,蜃気楼チーム,Mirage team
-本物!,本物!,Real!
+真実チーム,真実チーム,Truth team
+再現VTR,再現VTR,Replay
+%sから見ると…,%sから見ると…,As %s saw it…
+でも実際は…?!,でも実際は…?!,But actually…?!
+落ちてなーい!?,落ちてなーい!?,Nothing there!?
+本物はこっち!,本物はこっち!,The real one is here!
+だまされた〜,だまされた〜,I got fooled~
 本当は落としていなかった!,本当は落としていなかった!,Nothing was really dropped!
 ・,・, / 
 鬼やりたい!🙋,鬼やりたい!🙋,I want to be oni!🙋
@@ -583,10 +584,6 @@ When the oni passes behind you, listen closely!"
 蜃気楼!,蜃気楼!,Mirage!
 見えているものが、本物とはかぎらない…,見えているものが、本物とはかぎらない…,What you see may not be real...
 蜃気楼が晴れた!,蜃気楼が晴れた!,The mirage cleared!
-"%s がお手つき!
-蜃気楼が晴れた","%s がお手つき!
-蜃気楼が晴れた","%s fell for it!
-The mirage cleared"
 ニセの落とし物の席の人,ニセの落とし物の席の人,Seat with the fake item
 いたずらっ子が、あなたの『%s』を『%s』に書き換えたよ!(%sに届いた),いたずらっ子が、あなたの『%s』を『%s』に書き換えたよ!(%sに届いた),"The prankster changed your ""%s"" to ""%s""! (sent to %s)"
 にしし,にしし,Hee hee

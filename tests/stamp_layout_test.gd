@@ -61,7 +61,18 @@ func _process(delta: float) -> bool:
 				send_t += delta
 				if send_t > 1.5:
 					send_t = 0.0
+					# (蜃気楼: ニセが出たら、ニセの席の人へ送る。ネタばらしの再現VTRで、その人の頭の上に積まれる)
+					var sent := false
+					for seat in s.mirage_fakes_shown:
+						var fa := s.get_actor_at_seat(int(seat))
+						if fa and fa.id != s.local_player_id and s.stamp_block_reason(s.local_player_id, fa.id) == "":
+							main._stamp_target = fa.id
+							main._send_stamp(Stamps.DROPPED)
+							sent = true
+							break
 					for a in s.actors:
+						if sent:
+							break
 						if a.role == GameState.Role.SEATED and a.id != s.local_player_id and s.stamp_block_reason(s.local_player_id, a.id) == "":
 							main._stamp_target = a.id
 							main._send_stamp(Stamps.DROPPED if randf() < 0.5 else Stamps.SAFE)
@@ -91,6 +102,8 @@ func _process(delta: float) -> bool:
 				_check_list(where, rv.stamp_layout(), s.oni_id)
 				if rv is PrankReveal and (rv as PrankReveal)._waiting_next:
 					(rv as PrankReveal).advance()
+				elif rv is MirageReveal and (rv as MirageReveal).waiting_next():
+					(rv as MirageReveal).advance()
 			if t > 60.0 or (t > 1.0 and (rv == null or not is_instance_valid(rv) or not rv.is_running())):
 				scene_i += 1
 				if scene_i >= SCENES.size():

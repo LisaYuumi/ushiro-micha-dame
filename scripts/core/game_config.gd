@@ -523,9 +523,16 @@ const PRANK_REVEAL_MAX_CHIPS := 3
 const PRANK_REVEAL_CHIP_FONT := 19
 ## いたずらっ子の回想: 鬼が届いた人のすぐうしろにいたら、これだけ(m)離れるまで歩く輪にそって先へずらす
 const PRANK_REVEAL_ONI_CLEAR := 2.2
-## 蜃気楼のしょうたい: パネルのカメラ(真上から何度だけ手前にかたむけるか)と、輪(席のうしろの落とし物)のまわりのよゆう(m)
-const MIRAGE_REVEAL_CAM_TILT := 30.0
-const MIRAGE_REVEAL_RING_MARGIN := 0.25
+## 蜃気楼のネタばらし(再現VTR): 背景のセピアの強さ(0〜1。キャラの色はそのまま)、鬼が歩く再現の長さ(秒。最短・最長)、
+## 頭の上に積む言葉の上限、紙ひこうきの飛ぶ時間と間隔(秒)
+const MIRAGE_VTR_SEPIA := 0.85
+## 再現VTRの目線のカメラの横の見える幅(度)。ゲーム中(SEAT_CAM_HFOV)より少しせまく、見る先の人が大きく映るように
+const MIRAGE_VTR_EYE_HFOV := 74.0
+const MIRAGE_VTR_WALK_MIN := 3.5
+const MIRAGE_VTR_WALK_MAX := 7.0
+const MIRAGE_VTR_MAX_CHIPS := 4
+const MIRAGE_VTR_PLANE_TIME := 0.9
+const MIRAGE_VTR_PLANE_GAP := 0.75
 const PRANK_REVEAL_FONT := 48
 
 # --- 蜃気楼!(海辺だけ): 本物が見えるのは少しの人だけ。ほかの全員には、同じ場所にニセの落とし物が見える ---
