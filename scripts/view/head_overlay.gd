@@ -255,6 +255,7 @@ func set_vote_evidence(on: bool, ev: Dictionary = {}, item_top: Vector3 = Vector
 		return
 	_vote_on = on
 	_evidence = ev.duplicate(true)
+	_ev_offset.clear()
 	for id in _ev_nodes:
 		for n in _ev_nodes[id]:
 			# (消すときは、ふっと消える)
@@ -430,6 +431,8 @@ func update(state: GameState, cam: Camera3D) -> void:
 	var can_stamp := me != null and (me.role == GameState.Role.SEATED or me.role == GameState.Role.ONI or me.role == GameState.Role.OUT) \
 			and (state.phase == GameState.Phase.WALKING or state.phase == GameState.Phase.DROPPED)
 	var top := _label_top
+	var cam_still := cam.global_transform.is_equal_approx(_last_cam_xf)
+	_last_cam_xf = cam.global_transform
 	_imp_used = false
 	_tag_rects.clear()
 	_head_rects.clear()
@@ -468,8 +471,13 @@ func update(state: GameState, cam: Camera3D) -> void:
 		_tag_rects[id] = r
 	# 2) 頭の上: 届いている言葉(プレイ中)または証拠(投票中)を、頭のすぐ上に下から積む
 	# (投票の証拠は、名札はよけない。頭の真上から離さないように、ほかの証拠と⚙だけよける)
+	# (よけるのは動かないものだけ: ⚙・ボタン・ほかの証拠・名札(鬼の名札は入れない)・▼。鬼や歩いている人はよけない)
 	var ev_placed: Array[Rect2] = [Rect2(Vector2(vp.x - GEAR_SIZE.x, 0), GEAR_SIZE)]
 	ev_placed.append_array(_blocked)
+	if _vote_on:
+		for tid in _tag_rects:
+			if tid != state.oni_id:
+				ev_placed.append(_tag_rects[tid])
 	# (落とし物の▼とハンカチの場所。証拠の吹き出しは、ここに重ならないように少し上にずらす)
 	var item_rect := Rect2()
 	if _vote_on and _item_mark and _item_mark_pos != Vector3.INF and not cam.is_position_behind(_item_mark_pos):
@@ -539,19 +547,28 @@ func update(state: GameState, cam: Camera3D) -> void:
 			mark_h = (_oops_marks[id] as Control).get_combined_minimum_size().y + 4.0
 			h += mark_h
 		var r := Rect2(Vector2(sp.x - w / 2.0, sp.y - h), Vector2(w, h))
-		# (投票の証拠は、頭のすぐ上から離さない。2人がとなり同士のときだけ、横に並べる)
+		# 投票の証拠: 場所は出た瞬間に1回だけ決めて、そのあとは動かさない(プレイ中と同じ決め方: BubbleLayout)。
+		# 頭のすぐ上から離さない。ほかの証拠・名札・▼とハンカチ・ボタンに重なるときだけ、少し上か横へ
 		if _vote_on:
-			r = _fit(r, vp, top, ev_placed, 18.0, 9, 1.05)
-			# ▼とハンカチに重なるなら、重ならなくなるまで上へ(それでも重なるときは、その分だけ横へ)
-			if item_rect.has_area() and r.intersects(item_rect):
-				var up := r
-				up.position.y = item_rect.position.y - r.size.y - 4.0
-				if up.position.y >= top:
-					r = up
-				else:
-					var side := 1.0 if r.get_center().x >= item_rect.get_center().x else -1.0
-					r.position.x = (item_rect.end.x + 4.0) if side > 0.0 else (item_rect.position.x - r.size.x - 4.0)
-					r.position.x = clampf(r.position.x, UiStyle.SAFE, vp.x - UiStyle.SAFE - r.size.x)
+			if _ev_offset.has(id):
+				r.position += _ev_offset[id]
+				r = BubbleLayout.clamp_into(r, _bubble_area(vp, top))
+			elif not cam_still:
+				# (カメラが動いている間は決めない。止まってから決めて出す)
+				for n in nodes:
+					(n as Control).visible = false
+				continue
+			else:
+				var base := r
+				var avoid: Array[Rect2] = ev_placed.duplicate()
+				if item_rect.has_area():
+					# (▼とハンカチは、とくによける)
+					avoid.append(item_rect)
+					avoid.append(item_rect)
+					avoid.append(item_rect)
+				r = BubbleLayout.place_near(base, _bubble_area(vp, top), avoid, GameConfig.EVIDENCE_NEAR_DY,
+						[0.0, -0.55, 0.55, -1.05, 1.05], GameConfig.EVIDENCE_NEAR_WEIGHT)
+				_ev_offset[id] = r.position - base.position
 			ev_placed.append(r)
 		elif _bubble_offset.has(id):
 			# プレイ中: 場所は出た瞬間に1回だけ決めて、そのあとは動かさない(頭の上からのずれをそのまま使う。
@@ -621,6 +638,10 @@ func _play_bubbles(state: GameState, id: int) -> Array:
 	var t: Dictionary = _tags[id]
 	var bubbles: Array = t["bubbles"]
 	var all: Array = state.active_stamps.get(id, [])
+	# (鬼など、座っていない人の頭の上には出さない。鬼はスタンプを受け取らない役)
+	var who_a := state.get_actor(id)
+	if who_a == null or who_a.role != GameState.Role.SEATED:
+		all = []
 	# (1人につき、いちばん新しいものだけ。新しいのが来たら古いのは消える)
 	var list: Array = all.slice(maxi(all.size() - GameConfig.HEAD_STAMP_CHIPS, 0))
 	var out := []
@@ -632,7 +653,7 @@ func _play_bubbles(state: GameState, id: int) -> Array:
 		var st: Dictionary = list[i]
 		var kind := str(st["kind"])
 		var l: Label = t["labels"][i]
-		var who := sender_name(state, st["sender"])
+		var who := stamp_who(state, st)
 		# いたずらっ子に書き換えられた自分の言葉: 自分の画面だけ、はじめは押した言葉 → 消しゴムで消して → クレヨンで書き換える
 		var ph := {}
 		if st.get("prank", false) and int(st["sender"]) == state.local_player_id:
@@ -767,6 +788,10 @@ func _move_imp(ph: Dictionary, bubble: Control) -> void:
 ## 札を画面の内側に収め、ほかの札と重ならない近くの場所をさがす(上下に少しずつ、少しだけ左右にも)
 ## プレイ中の頭の上の吹き出しの場所(頭の上の位置からのずれ。出た瞬間に決めて、消えるまで変えない)と、鬼と重なって薄くしている量
 var _bubble_offset := {}
+## 投票の証拠の吹き出し: 頭の上からのずれ(出た瞬間に1回だけ決めて、そのあとは動かさない)
+var _ev_offset := {}
+## カメラが止まっているか調べるための、前のフレームのカメラの位置
+var _last_cam_xf := Transform3D()
 var _bubble_dim := {}
 var _bubble_height := {}
 
@@ -825,25 +850,13 @@ func flash_tag(id: int) -> void:
 
 ## 頭のすぐ上の近くだけで、重なりのいちばん少ない場所(重なりの広さと、頭からのずれの両方で決める)
 func _fit_near(base: Rect2, vp: Vector2, top: float, placed: Array[Rect2]) -> Rect2:
-	var sz := base.size
-	var best := base
-	var best_cost := INF
-	for dy in GameConfig.STAMP_NEAR_DY:
-		for dxk in [0.0, -0.3, 0.3, -0.55, 0.55]:
-			var r := base
-			r.position += Vector2(float(dxk) * sz.x, float(dy))
-			r.position.x = clampf(r.position.x, UiStyle.SAFE, vp.x - UiStyle.SAFE - sz.x)
-			r.position.y = clampf(r.position.y, top, vp.y - sz.y - 6.0)
-			var cost := 0.0
-			for q in placed:
-				var inter := q.grow(2.0).intersection(r)
-				if inter.has_area():
-					cost += inter.get_area()
-			cost += (absf(r.position.x - base.position.x) + absf(r.position.y - base.position.y) * 1.5) * GameConfig.STAMP_NEAR_WEIGHT
-			if cost < best_cost:
-				best_cost = cost
-				best = r
-	return best
+	return BubbleLayout.place_near(base, _bubble_area(vp, top), placed, GameConfig.STAMP_NEAR_DY,
+			[0.0, -0.3, 0.3, -0.55, 0.55], GameConfig.STAMP_NEAR_WEIGHT, 1.0, 1.5)
+
+
+## 吹き出しを置いてよい範囲(画面のはしで切れないように)
+func _bubble_area(vp: Vector2, top: float) -> Rect2:
+	return Rect2(UiStyle.SAFE, top, vp.x - UiStyle.SAFE * 2.0, vp.y - 6.0 - top)
 
 
 func _fit(base: Rect2, vp: Vector2, top: float, placed: Array[Rect2], step: float, tries: int, side := 0.7) -> Rect2:
@@ -895,23 +908,35 @@ static func evidence_name(state: GameState, id: int) -> String:
 	return Locale.actor_name(a.display_name) if a else "?"
 
 
-## 人数が少ないとき(6人まで)は、見える後ろが少ないので、スタンプの送り主は「だれか」にする(鬼と自分は別)
-static func is_anonymous(state: GameState, id: int) -> bool:
-	return state.seat_count <= GameConfig.STAMP_ANON_MAX_SEATS and id != state.oni_id and id != state.local_player_id
+## 人数が少ないとき(6人まで)は、見える後ろが少ないので、スタンプの送り主は「だれか」にする(送ったときの鬼と自分は別)
+static func is_anonymous(state: GameState, id: int, was_oni: bool = false) -> bool:
+	return state.seat_count <= GameConfig.STAMP_ANON_MAX_SEATS and not was_oni and id != state.oni_id and id != state.local_player_id
 
 
-## 吹き出しに出す、送った人の名前(自分は「あなた」、鬼は「鬼」、ボットの性格は出さない)
-static func sender_name(state: GameState, id: int) -> String:
+## 送ったときに鬼だったか(記録がなければ、いまの鬼か)
+static func sent_as_oni(state: GameState, st: Dictionary) -> bool:
+	return bool(st["sender_oni"]) if st.has("sender_oni") else int(st.get("sender", -1)) == state.oni_id
+
+
+## 送った人の名前(役名ではなく、いつも名前。送ったときに鬼だった人は「name(鬼)」。自分は「あなた」。ボットの性格は出さない)
+## anon = true なら、人数が少ないときのルールどおり、鬼と自分以外は「だれか」
+static func stamp_who(state: GameState, st: Dictionary, anon: bool = true) -> String:
+	var id := int(st.get("sender", -1))
+	var was_oni := sent_as_oni(state, st)
+	var n := ""
 	if id == state.local_player_id:
-		return Locale.t("あなた")
-	if id == state.oni_id:
-		return Locale.t("鬼")
-	if is_anonymous(state, id):
+		n = Locale.t("あなた")
+	elif anon and is_anonymous(state, id, was_oni):
 		return Locale.t("だれか")
-	var a := state.get_actor(id)
-	if a == null:
-		return "?"
-	return Locale.actor_name(a.display_name)
+	else:
+		var raw := str(st.get("sender_name", ""))
+		if raw == "":
+			var a := state.get_actor(id)
+			raw = a.display_name if a else "?"
+		n = Locale.actor_name(raw)
+	if was_oni:
+		n += Locale.t("(鬼)")
+	return n
 
 
 func _dist(id: int, cam: Camera3D) -> float:
@@ -928,7 +953,7 @@ static func evidence_bubbles(state: GameState) -> Dictionary:
 		var lines := []
 		for x in state.evidence_received(int(id)):
 			var kind := str(x["kind"])
-			lines.append({"text": ("🙃" if x.get("amano", false) else "") + "%s:%s" % [evidence_name(state, int(x["sender"])), stamp_text(state, int(x["sender"]), kind)],
+			lines.append({"text": ("🙃" if x.get("amano", false) else "") + "%s:%s" % [stamp_who(state, x, false), stamp_text(state, int(x["sender"]), kind)],
 					"kind": kind})
 		if lines.is_empty():
 			lines.append({"text": TranslationServer.translate("だれも教えてくれなかった…"), "kind": "none"})

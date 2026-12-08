@@ -276,7 +276,7 @@
 | 止める | Freeze |
 | UIを消す(H) | Hide UI (H) |
 | 4Kで保存 | Save 4K |
-| (鬼) |  (Oni) |
+| (鬼) |  (oni) |
 | (自分) |  (you) |
 | 場面: | Scene: |
 | 落とし物: | Item: |

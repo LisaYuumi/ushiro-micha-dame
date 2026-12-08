@@ -643,6 +643,8 @@ func _begin_round(seat_ids: Array, oni: int) -> void:
 	oni_id = oni
 	var oni_actor := get_actor(oni)
 	oni_actor.role = Role.ONI
+	# 鬼はスタンプを受け取らない役: 鬼になった人が受け取っていたスタンプは消す(座る人にもどったら、空から始まる)
+	_drop_received(oni)
 	# 鬼を人が操作しているか(ボットの鬼は自動で歩いて落とす)
 	oni_is_player = not oni_actor.is_bot
 
@@ -857,7 +859,8 @@ func set_looking_back(actor_id: int, value: bool) -> void:
 			# (振り向いた瞬間に頭の上に届いていた言葉を、投票の画面で再現するために覚えておく)
 			var seen := []
 			for st in shown:
-				seen.append({"sender": st["sender"], "kind": st["kind"], "amano": st.get("amano", false)})
+				seen.append({"sender": st["sender"], "kind": st["kind"], "amano": st.get("amano", false),
+						"sender_name": st.get("sender_name", ""), "sender_oni": st.get("sender_oni", false)})
 			round_otetsuki_seen[actor_id] = seen
 		if shell_seat >= 0 and shell_seat == a.seat_index:
 			# カモメの貝がらにだまされた
@@ -1118,14 +1121,19 @@ func send_stamp(sender_id: int, target_id: int, kind: String) -> bool:
 		_pranked.append(sender_id)
 		_last_prank_angle = oni_angle
 		# (ネタばらしの回想で、その時の場面を再現するため: みんなの頭の上に出ていた言葉と、鬼のいた場所も残す)
+		# (鬼の頭の上には何も出さない。送った人の名前と役は、送ったときのものを残す)
 		var heads := {}
 		for tid in active_stamps:
+			if int(tid) == oni_id:
+				continue
 			var lst := []
 			for st0 in active_stamps[tid]:
-				lst.append({"sender": int(st0["sender"]), "kind": str(st0["kind"])})
+				lst.append({"sender": int(st0["sender"]), "kind": str(st0["kind"]),
+						"sender_name": str(st0.get("sender_name", "")), "sender_oni": bool(st0.get("sender_oni", false))})
 			heads[int(tid)] = lst
 		var oni_a := get_actor(oni_id)
 		prank_log.append({"sender": sender_id, "target": target_id, "orig": kind, "flipped": shown_kind,
+				"sender_name": sender.display_name, "sender_oni": sender_id == oni_id, "oni": oni_id,
 				"heads": heads, "oni_pos": oni_a.position if oni_a else Vector3.ZERO, "oni_yaw": oni_a.yaw if oni_a else 0.0})
 		events.append({"type": "pranked", "sender": sender_id, "target": target_id, "orig": kind, "flipped": shown_kind,
 				"private_to": sender_id})
@@ -1138,6 +1146,9 @@ func send_stamp(sender_id: int, target_id: int, kind: String) -> bool:
 		"amano": amano,
 		"mirage": mirage_word,
 		"sender": sender_id,
+		# 送った人の名前と、送ったときに鬼だったか(あとで鬼が変わっても、送ったときのまま出す)
+		"sender_name": sender.display_name,
+		"sender_oni": sender_id == oni_id,
 		# 点数は、送ったときの役で決まる(普通の人/手下/鬼)
 		"sender_role": stamp_role_of(sender_id),
 		# 鬼がここから半周歩いたら消える
@@ -1150,7 +1161,8 @@ func send_stamp(sender_id: int, target_id: int, kind: String) -> bool:
 	})
 	# (ほかの人には、書き換えたあとの言葉を、ふつうの言葉と同じタイミングで届ける)
 	events.append({"type": "stamp", "sender": sender_id, "target": target_id, "kind": shown_kind, "amano": amano})
-	stamp_log.append({"sender": sender_id, "target": target_id, "kind": shown_kind, "truthful": truthful, "t": _round_time, "amano": amano})
+	stamp_log.append({"sender": sender_id, "target": target_id, "kind": shown_kind, "truthful": truthful, "t": _round_time, "amano": amano,
+			"sender_name": sender.display_name, "sender_oni": sender_id == oni_id})
 	return true
 
 
@@ -2014,10 +2026,12 @@ func evidence_received(actor_id: int) -> Array:
 				continue
 			var t: float = st.get("t", -1.0)
 			if t >= round_drop_t - 0.001 and (round_found_t < 0.0 or t <= round_found_t + 0.001):
-				out.append({"sender": int(st["sender"]), "kind": st["kind"], "amano": st.get("amano", false)})
+				out.append({"sender": int(st["sender"]), "kind": st["kind"], "amano": st.get("amano", false),
+						"sender_name": st.get("sender_name", ""), "sender_oni": st.get("sender_oni", false)})
 	elif round_otetsuki_seen.has(actor_id):
 		for st in round_otetsuki_seen[actor_id]:
-			out.append({"sender": int(st["sender"]), "kind": st["kind"], "amano": st.get("amano", false)})
+			out.append({"sender": int(st["sender"]), "kind": st["kind"], "amano": st.get("amano", false),
+					"sender_name": st.get("sender_name", ""), "sender_oni": st.get("sender_oni", false)})
 	if out.size() > GameConfig.STAMP_SLOTS:
 		out = out.slice(out.size() - GameConfig.STAMP_SLOTS)
 	return out
@@ -2027,7 +2041,8 @@ func evidence_received(actor_id: int) -> Array:
 func _public_stamp_log() -> Array:
 	var out := []
 	for st in stamp_log:
-		out.append({"sender": st["sender"], "target": st["target"], "kind": st["kind"], "t": st.get("t", -1.0), "amano": st.get("amano", false)})
+		out.append({"sender": st["sender"], "target": st["target"], "kind": st["kind"], "t": st.get("t", -1.0), "amano": st.get("amano", false),
+				"sender_name": st.get("sender_name", ""), "sender_oni": st.get("sender_oni", false)})
 	return out
 
 
@@ -2091,8 +2106,20 @@ func _on_pass_behind_seat() -> void:
 			_emit_fake_drop()
 
 
+## この人あてのスタンプを全部消す(点数は決めない)。鬼になった人・座っていない人に使う
+func _drop_received(actor_id: int) -> void:
+	for st in active_stamps.get(actor_id, []):
+		events.append({"type": "stamp_end", "target": actor_id, "sender": st["sender"]})
+	active_stamps.erase(actor_id)
+
+
 func _tick_stamps(_delta: float) -> void:
 	for id in active_stamps.keys():
+		# (座っていない人(鬼・追いかける人・抜けた人)の頭の上には、スタンプを残さない)
+		var ta := get_actor(int(id))
+		if ta == null or ta.role != Role.SEATED:
+			_drop_received(int(id))
+			continue
 		var list: Array = active_stamps[id]
 		for st in list.duplicate():
 			# 鬼が半周歩いたら消える(空いた枠に次のスタンプが届く)

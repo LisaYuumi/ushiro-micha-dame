@@ -86,6 +86,7 @@ func _initialize() -> void:
 	_test_humans_only_oni()
 	_test_snapshot_round_trip()
 	_test_vote_evidence()
+	_test_oni_swap_stamps()
 	_test_character_model()
 	_test_profile_names_and_colors()
 
@@ -2817,6 +2818,75 @@ func _test_vote_evidence() -> void:
 	# 次のラウンドで消える
 	s.start_round(2)
 	_check(s.evidence_key_ids().is_empty() and s.round_drop_t < 0.0, "証拠: 次のラウンドで消える")
+
+
+## 鬼に交代した人のスタンプ・送った人の名前と役・鬼のボットの送り方
+func _test_oni_swap_stamps() -> void:
+	var s := GameState.new()
+	s.start_match(31)
+	s.take_events()
+	var oni0 := s.oni_id
+	var x := s.get_actor_at_seat(2)
+	var y := s.get_actor_at_seat(5)
+	for i in s.seat_pass_age.size():
+		s.seat_pass_age[i] = 0.5
+	# 座っている x にスタンプを届ける(鬼からも)
+	s.send_stamp(y.id, x.id, Stamps.SAFE)
+	s.send_stamp(oni0, x.id, Stamps.DROPPED)
+	_check((s.active_stamps.get(x.id, []) as Array).size() == 2, "鬼の交代: 座っている人には届く")
+	var st_oni: Dictionary = (s.active_stamps[x.id] as Array)[1]
+	_check(bool(st_oni["sender_oni"]) and str(st_oni["sender_name"]) == s.get_actor(oni0).display_name,
+			"送った人: 送ったときの名前と「鬼だった」が記録される")
+	# x が鬼に交代した(次のラウンドで鬼になる): 受け取っていたスタンプは消える
+	s._begin_round(s.round_lineup.map(func(id): return oni0 if int(id) == x.id else id), x.id)
+	_check(not s.active_stamps.has(x.id), "鬼の交代: 鬼になったら、受け取っていたスタンプが消える")
+	# ラウンドの途中で座っていない人になっても、頭の上には残さない
+	var z := s.get_actor_at_seat(3)
+	for i in s.seat_pass_age.size():
+		s.seat_pass_age[i] = 0.5
+	s.send_stamp(s.get_actor_at_seat(0).id, z.id, Stamps.SAFE)
+	_check(s.active_stamps.has(z.id), "鬼の交代: 準備(z に届く)")
+	z.role = GameState.Role.ONI
+	s._tick_stamps(0.0)
+	_check(not s.active_stamps.has(z.id), "鬼の交代: 座っていない人(鬼)の頭の上には、スタンプを残さない")
+	z.role = GameState.Role.SEATED
+	# 元の鬼の昔のスタンプは「鬼」ではなく、名前(と、送ったときの役)で出る
+	var old := {"sender": oni0, "kind": Stamps.SAFE, "sender_name": s.get_actor(oni0).display_name, "sender_oni": true}
+	var w := HeadOverlay.stamp_who(s, old, false)
+	_check(w.find(Locale.actor_name(s.get_actor(oni0).display_name)) >= 0 and w.find(Locale.t("(鬼)")) > 0,
+			"送った人の名前: 送ったときに鬼だった人は「名前(鬼)」(%s)" % w)
+	var now_oni := {"sender": s.oni_id, "kind": Stamps.SAFE, "sender_name": s.get_actor(s.oni_id).display_name, "sender_oni": false}
+	var w2 := HeadOverlay.stamp_who(s, now_oni, false)
+	_check(w2.find(Locale.t("(鬼)")) < 0 and w2 != Locale.t("鬼"),
+			"送った人の名前: あとで鬼になった人の昔のスタンプは「鬼」と出ない(%s)" % w2)
+	# 鬼のボット: 同じ人には1ラウンドに1回だけ(いたずらっ子に書き換えられても、反対の言葉を続けて送らない)
+	var s2 := GameState.new()
+	s2.start_match(44)
+	s2.take_events()
+	s2._start_event("prankster")
+	s2.phase = GameState.Phase.WALKING
+	var bots := BotBrain.new()
+	bots.reset(3)
+	var sent := {}
+	for i in 600:
+		for k in s2.seat_pass_age.size():
+			s2.seat_pass_age[k] = 0.5
+		bots.update(s2, 0.1)
+		s2.oni_angle += 0.01
+		for e in s2.take_events():
+			if e["type"] == "stamp" and int(e["sender"]) == s2.oni_id:
+				var key := int(e["target"])
+				if not sent.has(key):
+					sent[key] = []
+				sent[key].append(str(e["kind"]))
+		s2._tick_stamps(0.1)
+		if s2.phase != GameState.Phase.WALKING:
+			break
+	var twice := false
+	for k in sent:
+		if (sent[k] as Array).size() > 1:
+			twice = true
+	_check(not sent.is_empty() and not twice, "鬼のボット: 同じ人には1ラウンドに1回だけ送る(反対の言葉を続けて送らない)(%s)" % str(sent))
 
 
 func _test_character_model() -> void:

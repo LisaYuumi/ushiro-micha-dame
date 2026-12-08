@@ -1036,7 +1036,7 @@ func _update_my_stamps() -> void:
 			"card_id": "%d|%s|%d" % [int(st["sender"]), str(st["kind"]), int(float(st.get("born_angle", 0.0)) * 1000.0)],
 			"kind": st["kind"],
 			"text": HeadOverlay.stamp_text(state, st["sender"], st["kind"]),
-			"sender": HeadOverlay.sender_name(state, st["sender"]),
+			"sender": HeadOverlay.stamp_who(state, st),
 			"sender_id": int(st["sender"]),
 			"sender_color": _actor_color(int(st["sender"])),
 			"amano": st.get("amano", false),

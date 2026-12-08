@@ -437,6 +437,7 @@ EN = {
     "いたずらっ子は何を書きかえた?!": "What did the Prankster change?!",
     "気づかなかった…": "Didn't notice...",
     "(あなた)": " (you)",
+    "(鬼)": " (oni)",
     "先生が見ている間は、しゃべれない!よそ見のすきをねらえ!": "No talking while the teacher is watching! Wait for them to look away!",
     "今だ!": "Now!",
     "よし": "Alright",

@@ -3,13 +3,14 @@ extends CanvasLayer
 ## いたずらっ子のネタばらし: その時の場面を再現する「回想シーン」(いたずらっ子のラウンドで、書き換えが1つ以上あったときだけ)。
 ## 投票の結果の画面を「次へ」で閉じたあと(矢印・「+1」「手下!」などは消してから)、順位の一覧の前に。書き換え1件ずつ(全部・最大3件)。
 ## - 画面全体をセピア色(投票前の「さっきの場面を思い出してみよう」と同じ)。上に「いたずらっ子は何を書きかえた?!」と「1 / 3」だけ
-## - 投票の画面(真上)から入るときは、0.5秒でセピア色に変わりながら、送った人と届いた人が両方入るカメラへなめらかに動く。
-##   件が変わるときも、なめらかに動く。全員その時の席に座り、鬼はその時の場所に立つ
-## - 全員の名札(自分は「(あなた)」つき)と、その時みんなの頭の上に出ていた言葉(受け取っていた言葉)を出す(1人最大3枚、小さめ)。
-##   場面は止まっているので、カメラが止まったときに1回だけ並べ方を決める(となりの人の吹き出し・名札・ボタンに重ならないように、上や横にずらす)
+## - カメラは投票の画面のまま(輪の全体が見える上からの視点で固定。1件ごとに寄ったりしない)。0.5秒でセピア色に変わる。
+##   全員その時の席に座り、鬼はその時の場所に立つ(届いた人のすぐうしろにいたら、吹き出しが鬼の頭の上に見えないように少し先へずらす)
+## - 全員の名札(自分は「(あなた)」つき。画面のはしやボタンの下にかくれないように)と、
+##   その件で届いた人の頭の上の言葉だけ(書きかえられた1枚と、その時その人に届いていたほかの言葉。最大3枚)。ほかの人の頭の上には出さない。
+##   場面は止まっているので、カメラが止まったときに1回だけ置き場所を決める(BubbleLayout。名札・ボタン・見出しに重ならないように)
 ## - 結果の文字(「お手つき!」「気づかなかった…」)は、届いた人の名札の下(重なるときは画面の下のまん中)
 ## 1件の再現(ゆっくり。文字の説明は出さない):
-##   1. 送った人が手をふって、その人の席から紙飛行機が届く人の席へ飛ぶ(送った人の頭の上には何も出さない)
+##   1. 送った人が手をふって、その人の席から紙飛行機(ふつうの大きさ。軌跡は出さない)が届く人の席へ飛ぶ(送った人の頭の上には何も出さない)
 ##   2. 届いた人の頭の上で開いて、本当に送った言葉のまま出る
 ##   3. いたずらっ子がパッと現れて、吹き出しを少し大きくして、消しゴムで消して、クレヨンで書きかえる。「にしし」と笑って去る
 ##   4. その後に起きたこと(お手つき: 振り向いて「お手つき!」/気づかなかった: うしろに落とし物が出て「気づかなかった…」)。なければなし
@@ -154,43 +155,11 @@ func setup(state: GameState, view: WorldView, _hud: Hud) -> void:
 		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(pill)
 		_tags[a.id] = pill
-	_trail = Control.new()
-	_trail.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_trail.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_trail.draw.connect(_draw_trail)
-	add_child(_trail)
-	move_child(_trail, 0)
 	# (ボタンと待つ文字は、名札や吹き出しより手前に)
 	for c in [_skip, _next, _wait]:
 		move_child(c, -1)
 		(c as CanvasItem).z_index = 4
 	_next_item()
-
-
-## 紙飛行機の点線の軌跡(飛んだあと少しの間残る)
-var _trail: Control
-var _trail_pts: PackedVector2Array = PackedVector2Array()
-var _trail_a := 0.0
-
-
-func _draw_trail() -> void:
-	if _trail_pts.size() < 2 or _trail_a <= 0.0:
-		return
-	var col := Color(1, 1, 1, 0.9 * _trail_a)
-	var ink := Color(GameConfig.COLOR_INK, 0.7 * _trail_a)
-	var acc := 0.0
-	for i in range(1, _trail_pts.size()):
-		var a := _trail_pts[i - 1]
-		var b := _trail_pts[i]
-		var seg := a.distance_to(b)
-		var d := 0.0
-		while d < seg:
-			if fmod(acc + d, 26.0) < 1.0:
-				var p := a.lerp(b, d / seg)
-				_trail.draw_circle(p, 7.5, ink)
-				_trail.draw_circle(p, 5.5, col)
-			d += 1.0
-		acc += seg
 
 
 func _big_label(text: String, size: int, color: Color) -> Label:
@@ -220,8 +189,10 @@ func _plain_name(id: int) -> String:
 	return Locale.actor_name(a.display_name) if a else "?"
 
 
-## 頭の上の言葉(プレイ中の吹き出しと同じ見た目: 意味の色の地に「送った人:言葉」)
-func _chip(sender: int, kind: String) -> Dictionary:
+## 頭の上の言葉(プレイ中の吹き出しと同じ見た目: 意味の色の地に「送った人:言葉」)。
+## rec: 記録({"sender", "sender_name", "sender_oni"})。送った人は名前で(送ったときに鬼だった人は「名前(鬼)」)
+func _chip(rec: Dictionary, kind: String) -> Dictionary:
+	var sender := int(rec["sender"])
 	var st := UiStyle.box(HeadOverlay.kind_color(kind), true, 12, 3)
 	st.content_margin_left = 10
 	st.content_margin_right = 10
@@ -230,7 +201,7 @@ func _chip(sender: int, kind: String) -> Dictionary:
 	var p := PanelContainer.new()
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_theme_stylebox_override("panel", st)
-	var l := UiStyle.label("%s:%s" % [_plain_name(sender), HeadOverlay.stamp_text(_state, sender, kind)],
+	var l := UiStyle.label("%s:%s" % [HeadOverlay.stamp_who(_state, rec, false), HeadOverlay.stamp_text(_state, sender, kind)],
 			GameConfig.PRANK_REVEAL_CHIP_FONT, Color.WHITE)
 	l.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
 	p.add_child(l)
@@ -258,10 +229,6 @@ func _next_item() -> void:
 	if _plane and is_instance_valid(_plane):
 		_plane.queue_free()
 	_plane = null
-	_trail_pts = PackedVector2Array()
-	_trail_a = 0.0
-	if _trail:
-		_trail.queue_redraw()
 	_imp.visible = false
 	_laugh.visible = false
 	_pop_label.visible = false
@@ -275,32 +242,60 @@ func _next_item() -> void:
 	_next.text = tr("次へ ▶")
 	# その時の場面: 全員前を向いて座り、鬼はその時の場所に
 	if _view:
-		_view.set_prank_scene(true, _state.oni_id, it.get("oni_pos", Vector3.INF), float(it.get("oni_yaw", 0.0)))
+		var oni := int(it.get("oni", _state.oni_id))
+		var op: Vector3 = it.get("oni_pos", Vector3.INF)
+		var oy := float(it.get("oni_yaw", 0.0))
+		if op != Vector3.INF:
+			var moved := _oni_clear_of(int(it["target"]), op)
+			if moved != op:
+				op = moved
+				oy = _ring_yaw(op)
+		_view.set_prank_scene(true, oni, op, oy)
 		for a in _state.actors:
 			_view.set_prank_look(a.id, false)
 			_view.set_prank_gesture(a.id, "")
 		_view.set_prank_item_behind(_state, -1)
-		# (送った人と届いた人が両方入るくらいまで寄る。投票の画面からは0.5秒、件が変わるときは少しゆっくり、なめらかに動く)
-		_view.set_vote_pair(int(it["sender"]), int(it["target"]),
-				GameConfig.PRANK_REVEAL_ENTER_TIME if _idx == 0 else GameConfig.PRANK_REVEAL_MOVE_TIME)
-	# その時みんなの頭の上に出ていた言葉(1人最大3枚。新しいものを残す。届く人は、届く1枚の分をあけておく)
+		# (カメラは投票の画面のまま。寄らない)
+		_view.set_vote_pair(-1)
+	# その件で届いた人の頭の上だけ: その時その人に届いていた言葉(新しいものを残す)+届く1枚で、最大3枚。
+	# ほかの人の頭の上には出さない(鬼の頭の上にも出さない)
 	var heads: Dictionary = it.get("heads", {})
 	var tid0 := int(it["target"])
-	for tid in heads:
-		var lst := []
-		var src: Array = heads[tid]
-		var keep := GameConfig.PRANK_REVEAL_MAX_CHIPS - (1 if int(tid) == tid0 else 0)
-		for k in range(maxi(0, src.size() - keep), src.size()):
-			var st: Dictionary = src[k]
-			lst.append(_chip(int(st["sender"]), str(st["kind"])))
-		_heads[int(tid)] = lst
+	var src: Array = []
+	for k in heads:
+		if int(k) == tid0:
+			src = heads[k]
+	var lst := []
+	var keep := GameConfig.PRANK_REVEAL_MAX_CHIPS - 1
+	for k in range(maxi(0, src.size() - keep), src.size()):
+		var st: Dictionary = src[k]
+		lst.append(_chip(st, str(st["kind"])))
+	_heads[tid0] = lst
 	# 届く1枚(まだ出さない。紙ひこうきが着いたら開く)
-	_live = _chip(int(it["sender"]), str(it["orig"]))
+	_live = _chip(it, str(it["orig"]))
 	_live["scale"] = 0.3
 	_live["pending"] = true
-	if not _heads.has(tid0):
-		_heads[tid0] = []
 	_heads[tid0].append(_live)
+
+
+## 鬼が届いた人のすぐうしろにいたら(上からの視点で、吹き出しが鬼の頭の上に見えてしまう)、歩く輪にそって少し先へずらす
+func _oni_clear_of(target: int, op: Vector3) -> Vector3:
+	var seat := _state.round_lineup.find(target)
+	if seat < 0 or seat >= _state.seat_positions.size():
+		return op
+	var sp: Vector3 = _state.seat_positions[seat]
+	var r := maxf(Vector2(op.x, op.z).length(), 0.1)
+	var ang := atan2(op.x, op.z)
+	var step := 0.0
+	while step < PI and Vector2(sin(ang + step) * r, cos(ang + step) * r).distance_to(Vector2(sp.x, sp.z)) < GameConfig.PRANK_REVEAL_ONI_CLEAR:
+		step += 0.05
+	var a2 := ang + step
+	return Vector3(sin(a2) * r, op.y, cos(a2) * r)
+
+
+## 歩く輪の上で、進む向き(角度が増える向き)を向く yaw(GameState._place_on_walk_ring と同じ)
+static func _ring_yaw(p: Vector3) -> float:
+	return atan2(p.x, p.z) - PI / 2.0
 
 
 func _process(delta: float) -> void:
@@ -325,12 +320,8 @@ func _run(it: Dictionary, delta: float) -> void:
 		_plane = PaperPlane.new()
 		var a := _state.get_actor(sid)
 		_plane.color = a.color if a else Color.WHITE
-		# (見逃さないように大きく)
-		_plane.scale = Vector2.ONE * GameConfig.PRANK_REVEAL_PLANE_SCALE
 		add_child(_plane)
 		_plane.position = _head_point(sid)
-		_trail_pts = PackedVector2Array([_plane.position])
-		_trail_a = 1.0
 		AudioDirector.sfx("ui_click", -6.0, 1.3)
 	if _step == 1 and _plane and is_instance_valid(_plane):
 		var k := clampf((t - T_FLY) / (T_OPEN - T_FLY), 0.0, 1.0)
@@ -340,13 +331,6 @@ func _run(it: Dictionary, delta: float) -> void:
 		if (p - _plane.position).length() > 0.5:
 			_plane.rotation = (p - _plane.position).angle()
 		_plane.position = p
-		if _trail_pts.is_empty() or _trail_pts[_trail_pts.size() - 1].distance_to(p) > 6.0:
-			_trail_pts.append(p)
-		_trail.queue_redraw()
-	# (点線の軌跡は、着いたあと少しして消える)
-	if _step >= 2 and _trail_a > 0.0:
-		_trail_a = maxf(0.0, 1.0 - (t - T_OPEN - 1.2) / 0.8) if t > T_OPEN + 1.2 else 1.0
-		_trail.queue_redraw()
 	# 2. 届いた人の頭の上で開いて、本当に送った言葉のまま出る
 	if _step == 1 and t >= T_OPEN:
 		_step = 2
@@ -387,7 +371,7 @@ func _run(it: Dictionary, delta: float) -> void:
 		_imp.tool = "crayon"
 		var flipped := str(it["flipped"])
 		var l: Label = _live["label"]
-		l.text = "%s:%s" % [_plain_name(sid), HeadOverlay.stamp_text(_state, sid, flipped)]
+		l.text = "%s:%s" % [HeadOverlay.stamp_who(_state, it, false), HeadOverlay.stamp_text(_state, sid, flipped)]
 		l.visible_ratio = 0.0
 		(_live["style"] as StyleBoxFlat).bg_color = HeadOverlay.kind_color(flipped)
 		AudioDirector.sfx("prank_write", -4.0)
@@ -485,7 +469,14 @@ func _layout() -> void:
 		pill.visible = true
 		var sp := cam.unproject_position(foot)
 		pill.reset_size()
-		pill.position = Vector2(clampf(sp.x - pill.size.x * 0.5, 4.0, vp.x - pill.size.x - 4.0), minf(sp.y + 4.0, vp.y - pill.size.y - 4.0)).floor()
+		var pr := Rect2(Vector2(sp.x - pill.size.x * 0.5, sp.y + 4.0), pill.size)
+		pr = BubbleLayout.clamp_into(pr, Rect2(4.0, 76.0, vp.x - 8.0, vp.y - 80.0))
+		# (「スキップ ▶▶」「次へ ▶」の下にかくれないように、重なるならボタンの上へ)
+		for b in [_skip, _next]:
+			var br := (b as Control).get_global_rect().grow(4.0)
+			if pr.intersects(br):
+				pr.position.y = br.position.y - pr.size.y - 2.0
+		pill.position = pr.position.floor()
 	if not _placed and _view.cam_settled():
 		_place_all()
 	if _placed:
@@ -567,18 +558,10 @@ func _place_all() -> void:
 		w += 12.0
 		h -= 3.0
 		var hp := _head_point(int(id))
-		var best := Rect2()
-		var best_cost := INF
-		for dy in [0.0, -16.0, -32.0, -48.0, -64.0, -84.0, -104.0, -128.0]:
-			for dxk in [0.0, -0.6, 0.6, -1.1, 1.1]:
-				var dx: float = float(dxk) * (w + 10.0)
-				var r := Rect2(hp.x - w * 0.5 + dx, hp.y - 6.0 - h + float(dy), w, h)
-				r.position.x = clampf(r.position.x, 4.0, vp.x - w - 4.0)
-				r.position.y = clampf(r.position.y, 76.0, vp.y - h - 4.0)
-				var cost := _overlap(r, avoid) * 50.0 + absf(dx) * 1.3 + absf(float(dy)) + r.get_center().distance_to(Vector2(hp.x, hp.y - h * 0.5)) * 0.2
-				if cost < best_cost:
-					best_cost = cost
-					best = r
+		var base := Rect2(hp.x - w * 0.5, hp.y - 6.0 - h, w, h)
+		var area := Rect2(4.0, 76.0, vp.x - 8.0, vp.y - 80.0)
+		var best := BubbleLayout.place_near(base, area, avoid, [0.0, -16.0, -32.0, -48.0, -64.0, -84.0, -104.0, -128.0],
+				[0.0, -0.6, 0.6, -1.1, 1.1], 1.0, 50.0)
 		avoid.append(best.grow(4.0))
 		_blocks[int(id)] = best
 		# 下から積む(古いものが下、新しいもの(届く1枚)がいちばん上)
@@ -671,9 +654,6 @@ func _hide_all() -> void:
 		(_tags[id] as Control).visible = false
 	if _plane and is_instance_valid(_plane):
 		_plane.queue_free()
-	_trail_a = 0.0
-	if _trail:
-		_trail.queue_redraw()
 	Toon.set_bg_sepia(0.0)
 	if _view and is_instance_valid(_view):
 		_view.set_prank_scene(false)

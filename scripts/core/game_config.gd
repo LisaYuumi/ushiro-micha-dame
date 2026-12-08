@@ -516,17 +516,18 @@ const PRANK_REVEAL_WAIT_MAX := 30.0
 ## プレイ中の頭の上の吹き出し: 頭のすぐ上からずらしてよい高さ(px。上へ)と、ずれの重さ(大きいほど、重なっても頭の近くを選ぶ)
 const STAMP_NEAR_DY := [0.0, -10.0, -20.0, -32.0, -44.0]
 const STAMP_NEAR_WEIGHT := 40.0
+## 投票の証拠の吹き出し: 頭の上から上へずらす候補(px)と、頭からのずれの重さ(小さいほど、重なりをよけるために離れてよい)
+const EVIDENCE_NEAR_DY := [0.0, -18.0, -36.0, -54.0, -72.0, -96.0, -120.0]
+const EVIDENCE_NEAR_WEIGHT := 8.0
 ## 「鬼のかち!」の全体のカメラから、真上の投票のカメラへ動く時間(秒)
 const VOTE_CAM_BLEND_TIME := 1.0
-## いたずらっ子の回想に入るとき: セピア色に変わりながら、回想のカメラへ動く時間(秒)
+## いたずらっ子の回想に入るとき: セピア色に変わる時間(秒)
 const PRANK_REVEAL_ENTER_TIME := 0.5
-## いたずらっ子の回想: 件が変わるときのカメラの動く時間(秒)
-const PRANK_REVEAL_MOVE_TIME := 0.8
 ## いたずらっ子の回想: 1人の頭の上に出す吹き出しの数の上限と、文字の大きさ
 const PRANK_REVEAL_MAX_CHIPS := 3
 const PRANK_REVEAL_CHIP_FONT := 19
-## いたずらっ子の回想: 紙ひこうきの大きさ(ふつうの何倍か)
-const PRANK_REVEAL_PLANE_SCALE := 4.0
+## いたずらっ子の回想: 鬼が届いた人のすぐうしろにいたら、これだけ(m)離れるまで歩く輪にそって先へずらす
+const PRANK_REVEAL_ONI_CLEAR := 1.3
 const MIRAGE_REVEAL_CAM_DIST := 4.6
 const MIRAGE_REVEAL_CAM_HEIGHT := 7.6
 const MIRAGE_REVEAL_CAM_FOV := 68.0
