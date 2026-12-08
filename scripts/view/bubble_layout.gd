@@ -1,11 +1,98 @@
 class_name BubbleLayout
 extends RefCounted
-## 頭の上の吹き出しの置き場所を決める(プレイ中・投票の証拠・ネタばらしで同じ決め方)。
-## 頭の真上(base)から、決まったずらし方(上へ dys、横へ幅の dxks 倍)を全部ためして、
-## 「よけるもの(obstacles)との重なりの広さ × overlap_mult + 頭からのずれ × weight」がいちばん小さい場所にする。
-## よけるものは、動かないもの(ほかの吹き出し・名札・▼・ボタン・見出し)だけにする。歩いている鬼などは入れない
-## (入れると、鬼が動くたびに吹き出しがあちこちに動いてしまう)。
-## 呼ぶ側は、出た瞬間に1回だけ決めて、そのあとは頭からのずれをそのまま使う(動かさない)。
+## スタンプ(吹き出し)の置き場所を決める、ただ1つの決め方(stack_above)。
+## プレイ中・投票の画面・投票前の振り返り・いたずらっ子のネタばらし・蜃気楼のネタばらしの全部が、これを使う。
+## 【変えてはいけないルール】(docs/AI_BRIEF.md「変えてはいけないルール」)
+##  - スタンプは、必ず受け取った人の頭のすぐ上(横のまん中は頭の真上)
+##  - 見出し・ボタン・ほかの人・鬼をよけるために、横にずらさない(横に動くのは、画面のはしで切れるときだけ)
+##  - 重なりそうなときは、上に積む(縦にだけずらす。STAMP_MAX_LIFT まで)
+##  - 鬼はスタンプを持たない(呼ぶ側が、鬼の分を入れない)
+## 吹き出し以外(名札・「ニセモノ!」などの一言)の置き場所は place_near で決めてよい(スタンプには使わない)。
+
+
+## スタンプのかたまりを、受け取った人の頭の上に並べる。
+## stacks: [{"id": int, "head": Vector2(頭の点・画面の位置), "size": Vector2(かたまり全体の大きさ)}]
+## area: 画面の中で置いてよい範囲(はしで切れないように、横だけ寄せる。上のはしからははみ出さない)
+## lift_obstacles: 重なったら上へ持ち上げる相手(▼など。横にはよけない)
+## locked: id -> 持ち上げた高さ(px)。前に決めた高さをそのまま使う(動かさないため)。先に置く
+## 戻り値: id -> Rect2(かたまりの場所)。下のふちが頭の点のすぐ上、横のまん中が頭の真上
+static func stack_above(stacks: Array, area: Rect2, lift_obstacles: Array[Rect2] = [], locked: Dictionary = {}) -> Dictionary:
+	var out := {}
+	var placed: Array[Rect2] = lift_obstacles.duplicate()
+	var list := stacks.duplicate()
+	# 前に決めたものが先、そのあとは画面の下の人(手前の人)から
+	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var la := locked.has(a["id"])
+		var lb := locked.has(b["id"])
+		if la != lb:
+			return la
+		var ya: float = (a["head"] as Vector2).y
+		var yb: float = (b["head"] as Vector2).y
+		if not is_equal_approx(ya, yb):
+			return ya > yb
+		return int(a["id"]) < int(b["id"]))
+	for e in list:
+		var r := base_rect(e["head"], e["size"], area)
+		if locked.has(e["id"]):
+			r.position.y -= float(locked[e["id"]])
+		else:
+			var lifted := 0.0
+			for k in 24:
+				var hit := _first_hit(r, placed)
+				if not hit.has_area():
+					break
+				var dy := r.end.y - (hit.position.y - 2.0)
+				if lifted + dy > GameConfig.STAMP_MAX_LIFT:
+					break
+				r.position.y -= dy
+				lifted += dy
+		r.position.y = maxf(r.position.y, area.position.y)
+		out[e["id"]] = r
+		placed.append(r)
+	return out
+
+
+## 持ち上げる前の場所: 頭の真上(横は画面のはしで切れないときだけ寄せる)
+static func base_rect(head: Vector2, size: Vector2, area: Rect2) -> Rect2:
+	var r := Rect2(Vector2(head.x - size.x * 0.5, head.y - GameConfig.STAMP_HEAD_GAP - size.y), size)
+	r.position.x = clampf(r.position.x, area.position.x, maxf(area.position.x, area.end.x - size.x))
+	return r
+
+
+## かたまりの中の1枚ずつ: 下から積む(sizes は下から順)。横のまん中はかたまりのまん中(= 頭の真上)
+static func stack_items(block: Rect2, sizes: Array, spacing: float = 2.0) -> Array:
+	var out := []
+	var y := block.end.y
+	for sz in sizes:
+		var s: Vector2 = sz
+		y -= s.y
+		out.append(Vector2(block.get_center().x - s.x * 0.5, y))
+		y -= spacing
+	return out
+
+
+## ルールを守れているか(テスト用): 横のまん中が頭の真上(はしで寄せたときは、はしにくっついている)で、
+## 下のふちが頭の点より上・持ち上げは STAMP_MAX_LIFT まで
+static func is_above_head(r: Rect2, head: Vector2, area: Rect2, tol: float = 3.0) -> bool:
+	var want_x := clampf(head.x - r.size.x * 0.5, area.position.x, maxf(area.position.x, area.end.x - r.size.x))
+	if absf(r.position.x - want_x) > tol:
+		return false
+	# (上のはしで止められたとき: 持ち上げは決まった高さまで。頭が上のはしの近くなら、頭にかかってもよい(かたまりの高さまで))
+	if r.position.y <= area.position.y + 0.5:
+		return head.y - r.end.y <= GameConfig.STAMP_HEAD_GAP + GameConfig.STAMP_MAX_LIFT + tol and r.end.y - head.y <= r.size.y + tol
+	if r.end.y > head.y + tol:
+		return false
+	return head.y - r.end.y <= GameConfig.STAMP_HEAD_GAP + GameConfig.STAMP_MAX_LIFT + tol
+
+
+static func _first_hit(r: Rect2, list: Array[Rect2]) -> Rect2:
+	var best := Rect2()
+	for q in list:
+		if q.grow(1.0).intersects(r):
+			# (いちばん上のものではなく、いちばん下のもの(すぐぶつかるもの)から順に)
+			if not best.has_area() or q.end.y > best.end.y:
+				best = q
+	return best
 
 
 ## area: 置いてよい範囲(画面のはしで切れない・上の見出しにかからないように)

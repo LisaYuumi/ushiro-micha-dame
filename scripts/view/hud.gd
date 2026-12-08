@@ -2026,10 +2026,11 @@ func is_standings_open() -> bool:
 
 
 ## 画面の上の「UI 専用の帯」の下のふち(ラウンド・落とし物・点数・「あなたは鬼の手下」などの札が出ている範囲)。
-## 名札や言葉の吹き出しは、この帯に入らないように下に押し下げる。投票の間は「鬼の手下は誰?」の枠も帯に入れる
+## 名札や言葉の吹き出しは、この帯に入らないように下に押し下げる
 func top_band_bottom() -> float:
 	var bottom := 0.0
-	for c in [_round_pill.get_parent() if _round_pill else null, _badge, _milk_pill, _vote_panel, _rank_pill]:
+	# (投票の「鬼の手下は誰?」の枠は左上の見出しなので入れない。スタンプはこの帯のせいで頭の上から押し下げない)
+	for c in [_round_pill.get_parent() if _round_pill else null, _badge, _milk_pill, _rank_pill]:
 		var ctl := c as Control
 		if ctl and ctl.is_visible_in_tree():
 			bottom = maxf(bottom, ctl.get_global_rect().end.y)
@@ -2131,7 +2132,7 @@ func set_vote_ui(show: bool, voted: int = 0, total: int = 0, hint: String = "", 
 
 
 ## 投票の画面の上に出す、ただ1つの枠: 「鬼の手下は誰?」(大きく)/ 「3/8人 投票済み」(小さく)。
-## 画面の上のまん中(撮影モードでも同じ枠を使う)
+## 画面の左上(撮影モードでも同じ枠を使う)
 static func make_vote_frame() -> Dictionary:
 	var panel := PanelContainer.new()
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2141,9 +2142,11 @@ static func make_vote_frame() -> Dictionary:
 	st.content_margin_top = 2
 	st.content_margin_bottom = 6
 	panel.add_theme_stylebox_override("panel", st)
-	panel.anchor_left = 0.5
-	panel.anchor_right = 0.5
-	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	# 画面の左上(スタンプの場所をふさがないように。まん中だと、奥の人の頭の上のスタンプにかぶる)
+	panel.anchor_left = 0.0
+	panel.anchor_right = 0.0
+	panel.grow_horizontal = Control.GROW_DIRECTION_END
+	panel.offset_left = UiStyle.SAFE
 	panel.offset_top = 8
 	var box := VBoxContainer.new()
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2152,10 +2155,10 @@ static func make_vote_frame() -> Dictionary:
 	var title := UiStyle.label(TranslationServer.translate("鬼の手下は誰?"), 42, Color(0.55, 0.2, 0.7))
 	title.add_theme_color_override("font_outline_color", Color.WHITE)
 	title.add_theme_constant_override("outline_size", 12)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	box.add_child(title)
 	var count := UiStyle.label("", 24, GameConfig.COLOR_INK.lightened(0.2))
-	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	count.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	box.add_child(count)
 	return {"panel": panel, "box": box, "title": title, "count": count}
 

@@ -80,6 +80,16 @@ static func pill(text: String, font_size: int = 22, dark: bool = false) -> Panel
 	return p
 
 
+## 札の地の色を変える(鬼の名札を赤にするなど)
+static func set_pill_color(p: PanelContainer, color: Color) -> void:
+	var st := p.get_theme_stylebox("panel") as StyleBoxFlat
+	if st == null:
+		return
+	st = st.duplicate()
+	st.bg_color = color
+	p.add_theme_stylebox_override("panel", st)
+
+
 static func label(text: String, font_size: int, color: Color) -> Label:
 	var l := Label.new()
 	l.text = text

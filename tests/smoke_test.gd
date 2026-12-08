@@ -26,6 +26,7 @@ var _fall_done := false
 func _initialize() -> void:
 	# テストは日本語の文字で確かめる(端末の言語に関係なく)
 	Locale.setup("ja")
+	_test_bubble_layout_rules()
 	_test_drop_happens_for_every_seed()
 	_test_otetsuki_when_nothing_behind()
 	_test_found_when_handkerchief_behind()
@@ -1492,6 +1493,34 @@ func _test_prankster() -> void:
 		_check(st_other["kind"] == Stamps.DROPPED and not st_other["prank"] and st_other["orig"] == Stamps.DROPPED,
 				"いたずらっ子: ほかの人には、書き換えたあとの言葉だけ(ふつうの言葉と同じ)")
 		_check(st_self["prank"] and st_self["orig"] == Stamps.SAFE, "いたずらっ子: 送った本人だけが、書き換えられたことを知る")
+
+
+## スタンプの置き場所(変えてはいけないルール): 受け取った人の頭の真上。重なるときは上に積むだけ(横にずらさない)
+func _test_bubble_layout_rules() -> void:
+	var area := Rect2(10, 10, 1260, 700)
+	var a := {"id": 1, "head": Vector2(400, 400), "size": Vector2(160, 30)}
+	var b := {"id": 2, "head": Vector2(430, 410), "size": Vector2(160, 30)}
+	var c := {"id": 3, "head": Vector2(900, 300), "size": Vector2(140, 60)}
+	var edge := {"id": 4, "head": Vector2(15, 500), "size": Vector2(180, 30)}
+	var top := {"id": 5, "head": Vector2(700, 30), "size": Vector2(120, 30)}
+	var out := BubbleLayout.stack_above([a, b, c, edge, top], area)
+	var all_ok := true
+	for e in [a, b, c, edge, top]:
+		if not BubbleLayout.is_above_head(out[e["id"]], e["head"], area):
+			all_ok = false
+	_check(all_ok, "スタンプ: どれも受け取った人の頭の真上(横のまん中が頭の上)")
+	var ra: Rect2 = out[1]
+	var rb: Rect2 = out[2]
+	_check(absf(ra.get_center().x - 400.0) < 0.5 and absf(rb.get_center().x - 430.0) < 0.5, "スタンプ: 重なりそうでも横にはずらさない")
+	_check(not ra.intersects(rb), "スタンプ: 重なりそうなときは上に積む")
+	_check(absf(rb.end.y - (410.0 - GameConfig.STAMP_HEAD_GAP)) < 0.5 and ra.end.y <= rb.position.y, "スタンプ: 手前(画面の下)の人がそのまま、奥の人が上へ")
+	_check((out[4] as Rect2).position.x >= area.position.x, "スタンプ: 画面のはしで切れるときだけ横に寄せる")
+	# 前に決めた高さ(locked)はそのまま
+	var out2 := BubbleLayout.stack_above([a, b], area, [], {2: 0.0, 1: 0.0})
+	_check(absf((out2[1] as Rect2).end.y - (400.0 - GameConfig.STAMP_HEAD_GAP)) < 0.5, "スタンプ: 決めた高さは動かさない")
+	# 離れていたら失敗になる(テストの目のたしかめ)
+	_check(not BubbleLayout.is_above_head(Rect2(600, 300, 160, 30), Vector2(400, 400), area), "スタンプ: 頭から横に離れたものはルール違反とわかる")
+	_check(not BubbleLayout.is_above_head(Rect2(320, 400, 160, 30), Vector2(400, 400), area), "スタンプ: 頭より下のものはルール違反とわかる")
 
 
 ## 蜃気楼!(海辺): 本物が見える人は少し。ほかの全員には、鬼がうしろを通ったときに同じ席のうしろにニセが見える

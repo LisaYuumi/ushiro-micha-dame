@@ -249,12 +249,14 @@ func _build_ui() -> void:
 		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		over.add_child(shade)
 		var pd := {"rect": area, "cam": cm, "box": c, "over": over, "shade": shade, "team": ids, "side": side,
-				"bubbles": {}, "bub_nodes": {}, "bub_pos": {}, "planes": [], "marks": [], "texts": [], "lines": []}
+				"bubbles": {}, "bub_nodes": {}, "bub_pos": {}, "bub_lift": {}, "planes": [], "marks": [], "texts": [], "lines": []}
 		shade.draw.connect(_draw_shade.bind(pd))
 		_panels.append(pd)
 		# 名札(全員)
 		for id in _seated_ids() + [_state.oni_id]:
-			var tag := UiStyle.pill(_name(int(id)), 18, true)
+			var tag := UiStyle.pill(_name(int(id)) + (tr("(鬼)") if int(id) == _state.oni_id else ""), 18, true)
+			if int(id) == _state.oni_id:
+				UiStyle.set_pill_color(tag, HeadOverlay.ONI_TAG_BG)
 			(tag.get_child(0) as Label).add_theme_color_override("font_color", GameConfig.COLOR_PAPER)
 			tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			if not (int(id) in ids) and int(id) != _state.oni_id:
@@ -600,6 +602,7 @@ func _add_bubble(pd: Dictionary, target: int, kind: String, sender: int) -> void
 	nodes[target] = box
 	# (置き場所は、出たときに決めて動かさない。増えたら、決め直す)
 	(pd["bub_pos"] as Dictionary).erase(target)
+	(pd["bub_lift"] as Dictionary).erase(target)
 
 
 func _name_short(id: int) -> String:
@@ -647,20 +650,38 @@ func _layout() -> void:
 				tx["at"] = r.position
 			l.position = (tx["at"] as Vector2).floor()
 			txt_avoid.append(Rect2(tx["at"], l.size))
+		# スタンプ: BubbleLayout.stack_above(全部の画面で同じ決め方)。届いた人の頭の真上に置き、重なるときは上へ持ち上げるだけ
+		var entries := []
 		for id in nodes:
 			var b: Control = nodes[id]
+			if int(id) == _state.oni_id:
+				b.visible = false
+				continue
 			b.reset_size()
-			if not pos.has(id):
-				var hp := _head(pd, int(id))
-				var base := Rect2(Vector2(hp.x - b.size.x * 0.5, hp.y - b.size.y - 6.0), b.size)
-				var others: Array[Rect2] = avoid.duplicate()
-				for o in pos:
-					if o != id:
-						others.append(Rect2(pos[o], (nodes[o] as Control).size))
-				var r := BubbleLayout.place_near(base, area, others, [0.0, -16.0, -32.0, -52.0, -76.0],
-						[0.0, -0.6, 0.6, -1.1, 1.1], 1.0, 40.0)
-				pos[id] = r.position
-			b.position = (pos[id] as Vector2).floor()
+			entries.append({"id": id, "head": _head(pd, int(id)), "size": b.size})
+		var locks: Dictionary = pd["bub_lift"]
+		var blocks := BubbleLayout.stack_above(entries, area, [], locks)
+		for e in entries:
+			var id = e["id"]
+			var r: Rect2 = blocks[id]
+			if not locks.has(id):
+				locks[id] = BubbleLayout.base_rect(e["head"], e["size"], area).position.y - r.position.y
+			pos[id] = r.position
+			(nodes[id] as Control).position = r.position.floor()
+		pd["stamp_layout"] = []
+		for e in entries:
+			(pd["stamp_layout"] as Array).append({"target": int(e["id"]), "rect": blocks[e["id"]], "head": e["head"], "area": area})
+
+
+## いまの画面のスタンプの場所(テスト用。左右のパネルの中の位置): [{"target", "rect", "head", "area", "side"}]
+func stamp_layout() -> Array:
+	var out := []
+	for pd in _panels:
+		for x in pd.get("stamp_layout", []):
+			var d: Dictionary = (x as Dictionary).duplicate()
+			d["side"] = pd["side"]
+			out.append(d)
+	return out
 
 
 func advance() -> void:

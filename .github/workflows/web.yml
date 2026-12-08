@@ -70,6 +70,15 @@ jobs:
             exit 1
           fi
 
+      - name: Check stamp placement (bubbles stay above the receiver's head)
+        run: |
+          timeout 900 ~/godot/godot --headless -s res://tests/stamp_layout_test.gd 2>&1 | tee stamp.log
+          grep -q "STAMP LAYOUT PASSED" stamp.log
+          if grep -nE "SCRIPT ERROR|Parse Error|FAIL:" stamp.log; then
+            echo "::error::スタンプが受け取った人の頭の上にない画面があります(上のログを参照)"
+            exit 1
+          fi
+
       - name: Export Web build
         run: |
           mkdir -p build/web

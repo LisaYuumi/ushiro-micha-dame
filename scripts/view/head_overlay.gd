@@ -22,6 +22,10 @@ const COLOR_LOOK := Color("E5483B")
 const COLOR_DONT := Color("2F7FE0")
 ## 名札の地(半透明の黒)
 const TAG_BG := Color(0, 0, 0, 0.55)
+## 投票の画面・ネタばらしの鬼の名札(赤)
+const ONI_TAG_BG := Color(0.82, 0.22, 0.18, 0.95)
+## 名札に「(鬼)」をつけている人(投票の画面の間だけ。-1 = なし)
+var _oni_tag_id := -1
 ## 右上の⚙ボタンのあたり(吹き出しを置かない)
 const GEAR_SIZE := Vector2(120, 100)
 
@@ -66,7 +70,8 @@ func build(state: GameState, models: Dictionary, show_personality: bool) -> void
 	for c in get_children():
 		c.queue_free()
 	_tags.clear()
-	_bubble_offset.clear()
+	_play_lift.clear()
+	_play_lift_n.clear()
 	_bubble_dim.clear()
 	_bubble_height.clear()
 	_tag_rects.clear()
@@ -74,6 +79,7 @@ func build(state: GameState, models: Dictionary, show_personality: bool) -> void
 	_models = models
 	_self_id = state.local_player_id
 	_vote_on = false
+	_oni_tag_id = -1
 	_evidence.clear()
 	_ev_nodes.clear()
 	for a in state.actors:
@@ -196,6 +202,11 @@ func _refresh_marks() -> void:
 			text = Locale.t("手下") + " " + text
 			st.bg_color = Color(0.55, 0.2, 0.7, 0.95)
 			UiStyle.set_font_color(l, Color.WHITE)
+		elif id == _oni_tag_id:
+			# 投票の画面: 鬼の名札は「〇〇(鬼)」(赤)。だれが鬼か分かるように
+			text = text + Locale.t("(鬼)")
+			st.bg_color = ONI_TAG_BG
+			UiStyle.set_font_color(l, Color.WHITE)
 		else:
 			if _voted.has(id):
 				text = "✓ " + text
@@ -255,7 +266,7 @@ func set_vote_evidence(on: bool, ev: Dictionary = {}, item_top: Vector3 = Vector
 		return
 	_vote_on = on
 	_evidence = ev.duplicate(true)
-	_ev_offset.clear()
+	_ev_lift.clear()
 	for id in _ev_nodes:
 		for n in _ev_nodes[id]:
 			# (消すときは、ふっと消える)
@@ -449,6 +460,9 @@ func update(state: GameState, cam: Camera3D) -> void:
 		var t: Dictionary = _tags[id]
 		var p: PanelContainer = t["panel"]
 		var m: CharacterModel = t["model"]
+		if _oni_tag_id != (state.oni_id if _vote_on else -1):
+			_oni_tag_id = state.oni_id if _vote_on else -1
+			_refresh_marks()
 		var foot := m.global_position
 		if cam.is_position_behind(foot) or not m.visible:
 			p.visible = false
@@ -469,33 +483,25 @@ func update(state: GameState, cam: Camera3D) -> void:
 		var blocked := can_stamp and state.stamp_block_reason(me.id, id) in ["neighbor", "already"]
 		p.modulate.a = BLOCKED_ALPHA if blocked else 1.0
 		_tag_rects[id] = r
-	# 2) 頭の上: 届いている言葉(プレイ中)または証拠(投票中)を、頭のすぐ上に下から積む
-	# (投票の証拠は、名札はよけない。頭の真上から離さないように、ほかの証拠と⚙だけよける)
-	# (よけるのは動かないものだけ: ⚙・ボタン・ほかの証拠・名札(鬼の名札は入れない)・▼。鬼や歩いている人はよけない)
-	var ev_placed: Array[Rect2] = [Rect2(Vector2(vp.x - GEAR_SIZE.x, 0), GEAR_SIZE)]
-	ev_placed.append_array(_blocked)
-	if _vote_on:
-		for tid in _tag_rects:
-			if tid != state.oni_id:
-				ev_placed.append(_tag_rects[tid])
-	# (落とし物の▼とハンカチの場所。証拠の吹き出しは、ここに重ならないように少し上にずらす)
-	var item_rect := Rect2()
+	# 2) 頭の上: 届いている言葉(プレイ中)または証拠(投票中)。置き場所は BubbleLayout.stack_above だけで決める
+	# (受け取った人の頭の真上に下から積む。横にはずらさない。重なるときは上に持ち上げるだけ。鬼の分は出さない)
+	# (落とし物の▼とハンカチ: 重なるときは、その上へ持ち上げる)
+	var lift_obs: Array[Rect2] = []
 	if _vote_on and _item_mark and _item_mark_pos != Vector3.INF and not cam.is_position_behind(_item_mark_pos):
 		var ip0 := cam.unproject_position(_item_mark_pos)
 		var ms0 := _item_mark.get_combined_minimum_size()
 		var iw := maxf(ms0.x, 70.0)
-		item_rect = Rect2(Vector2(ip0.x - iw * 0.5, ip0.y - ms0.y - 16.0), Vector2(iw, ms0.y + 16.0 + 36.0))
-	# (プレイ中: 言葉の吹き出しが、座っている人の頭や顔にかぶらないように、頭の範囲もよける。歩いている鬼はよけない)
+		lift_obs.append(Rect2(Vector2(ip0.x - iw * 0.5, ip0.y - ms0.y - 16.0), Vector2(iw, ms0.y + 16.0 + 36.0)))
+	# (プレイ中: 鬼が前を通って重なっている間は、動かさずに少し薄くする)
 	var oni_areas: Array[Rect2] = []
 	if not _vote_on:
-		placed.append_array(_head_areas(cam, vp, state.oni_id))
 		var om: CharacterModel = _models.get(state.oni_id)
 		if om and is_instance_valid(om) and om.visible:
 			oni_areas.append(_body_area(cam, om))
 			if _tag_rects.has(state.oni_id):
 				oni_areas.append(_tag_rects[state.oni_id])
-		# (場所が決まっている吹き出しから先に置く: 新しく出た吹き出しは、それをよけて場所を決める)
-		order.sort_custom(func(x, y): return int(_bubble_offset.has(x)) > int(_bubble_offset.has(y)))
+	var entries := []
+	var per := {}
 	for id in order:
 		var nodes: Array = []
 		if _vote_on:
@@ -513,11 +519,16 @@ func update(state: GameState, cam: Camera3D) -> void:
 			if not _bubble_height.has(id):
 				_bubble_height[id] = anchor.y - m.global_position.y
 			anchor = m.global_position + Vector3(0, float(_bubble_height[id]), 0)
+		# 鬼はスタンプを持たない(頭の上にもそばにも出さない)
+		if id == state.oni_id:
+			for n in nodes:
+				(n as Control).visible = false
+			nodes = []
 		if nodes.is_empty() or not alive or cam.is_position_behind(anchor):
 			for n in nodes:
 				(n as Control).visible = false
 			if nodes.is_empty():
-				_bubble_offset.erase(id)
+				_play_lift.erase(id)
 				_bubble_height.erase(id)
 			if alive and not cam.is_position_behind(anchor):
 				var hp := cam.unproject_position(anchor)
@@ -526,11 +537,10 @@ func update(state: GameState, cam: Camera3D) -> void:
 		var sp := cam.unproject_position(anchor)
 		var w := 0.0
 		var h := 0.0
+		var sizes := []
 		# (プレイ中: 新しいものがいちばん上で、古いものほど少し小さく・少し薄く)
-		var ages := []
 		for i in nodes.size():
 			var age := 0 if _vote_on else nodes.size() - 1 - i
-			ages.append(age)
 			var sc: float = 1.0 if _vote_on else [1.0, 0.86, 0.76][mini(age, 2)]
 			var c0 := n_ctrl(nodes[i])
 			var bs := c0.get_combined_minimum_size()
@@ -538,52 +548,34 @@ func update(state: GameState, cam: Camera3D) -> void:
 			if not _vote_on:
 				var fx: float = c0.get_meta("flip", 1.0)
 				c0.scale = Vector2(sc * fx, sc)
-				c0.modulate.a = [1.0, 0.85, 0.7][mini(age, 2)]
 			w = maxf(w, bs.x * sc)
 			h += bs.y * sc + 2.0
+			sizes.append(bs * (Vector2(sc, sc) if not _vote_on else Vector2.ONE))
 		# (お手つきの人は、吹き出しの上に「ガーン!」の分も)
-		var mark_h := 0.0
 		if _vote_on and _oops_marks.has(id):
-			mark_h = (_oops_marks[id] as Control).get_combined_minimum_size().y + 4.0
-			h += mark_h
-		var r := Rect2(Vector2(sp.x - w / 2.0, sp.y - h), Vector2(w, h))
-		# 投票の証拠: 場所は出た瞬間に1回だけ決めて、そのあとは動かさない(プレイ中と同じ決め方: BubbleLayout)。
-		# 頭のすぐ上から離さない。ほかの証拠・名札・▼とハンカチ・ボタンに重なるときだけ、少し上か横へ
-		if _vote_on:
-			if _ev_offset.has(id):
-				r.position += _ev_offset[id]
-				r = BubbleLayout.clamp_into(r, _bubble_area(vp, top))
-			elif not cam_still:
-				# (カメラが動いている間は決めない。止まってから決めて出す)
-				for n in nodes:
-					(n as Control).visible = false
-				continue
-			else:
-				var base := r
-				var avoid: Array[Rect2] = ev_placed.duplicate()
-				if item_rect.has_area():
-					# (▼とハンカチは、とくによける)
-					avoid.append(item_rect)
-					avoid.append(item_rect)
-					avoid.append(item_rect)
-				r = BubbleLayout.place_near(base, _bubble_area(vp, top), avoid, GameConfig.EVIDENCE_NEAR_DY,
-						[0.0, -0.55, 0.55, -1.05, 1.05], GameConfig.EVIDENCE_NEAR_WEIGHT)
-				_ev_offset[id] = r.position - base.position
-			ev_placed.append(r)
-		elif _bubble_offset.has(id):
-			# プレイ中: 場所は出た瞬間に1回だけ決めて、そのあとは動かさない(頭の上からのずれをそのまま使う。
-			# 言葉が増えたときは、下をそろえたまま上に足される)
-			r.position += _bubble_offset[id]
-			r.position.x = clampf(r.position.x, UiStyle.SAFE, vp.x - UiStyle.SAFE - r.size.x)
-			r.position.y = clampf(r.position.y, top, vp.y - r.size.y - 6.0)
-		else:
-			# プレイ中: 頭のすぐ上から離さない(遠くの席の人でも)。重なりそうなら、少しだけ上か横にずらす。
-			# (前は、重ならない場所を遠くまでさがして、頭から離れた黒板のあたりにかたまることがあった)
-			var base := r
-			r = _fit_near(r, vp, top, placed)
-			_bubble_offset[id] = r.position - base.position
-		placed.append(r)
-		# 鬼が前を通って重なっている間は、動かさずに少し薄くする
+			h += (_oops_marks[id] as Control).get_combined_minimum_size().y + 4.0
+		# 投票の証拠: カメラが動いている間は決めない(止まってから決めて、そのあとは動かさない)
+		if _vote_on and not _ev_lift.has(id) and not cam_still:
+			for n in nodes:
+				(n as Control).visible = false
+			continue
+		# プレイ中: 言葉の数が変わったら、持ち上げる高さを決め直す
+		if not _vote_on and int(_play_lift_n.get(id, -1)) != nodes.size():
+			_play_lift.erase(id)
+			_play_lift_n[id] = nodes.size()
+		entries.append({"id": id, "head": sp, "size": Vector2(w, h)})
+		per[id] = {"nodes": nodes, "sizes": sizes}
+	var locks: Dictionary = _ev_lift if _vote_on else _play_lift
+	var area := _bubble_area(vp, top)
+	var blocks := BubbleLayout.stack_above(entries, area, lift_obs, locks)
+	_stamp_layout.clear()
+	for e in entries:
+		var id: int = e["id"]
+		var r: Rect2 = blocks[id]
+		if not locks.has(id):
+			locks[id] = BubbleLayout.base_rect(e["head"], e["size"], area).position.y - r.position.y
+		_stamp_layout.append({"target": id, "rect": r, "head": e["head"], "area": area})
+		var nodes: Array = per[id]["nodes"]
 		var dim := 1.0
 		if not _vote_on and GameConfig.STAMP_DIM_UNDER_ONI:
 			for q in oni_areas:
@@ -591,13 +583,11 @@ func update(state: GameState, cam: Camera3D) -> void:
 					dim = GameConfig.STAMP_UNDER_ONI_ALPHA
 		_bubble_dim[id] = move_toward(float(_bubble_dim.get(id, 1.0)), dim, 0.12)
 		_head_rects[id] = r
-		var y := r.end.y
+		var pos := BubbleLayout.stack_items(r, per[id]["sizes"])
 		var count: int = nodes.size() if (not _vote_on or _reveal_all) else int(_reveal_counts.get(id, 0))
 		for i in nodes.size():
 			var c := nodes[i] as Control
-			var bs := c.size * (c.scale if not _vote_on else Vector2.ONE)
-			y -= bs.y + 2.0
-			c.position = Vector2(r.get_center().x - bs.x / 2.0, y).floor()
+			c.position = (pos[i] as Vector2).floor()
 			c.visible = (not _bubbles_hidden or _vote_on) and i < count
 			if not _vote_on:
 				c.modulate.a = [1.0, 0.85, 0.7][mini(nodes.size() - 1 - i, 2)] * float(_bubble_dim.get(id, 1.0))
@@ -787,9 +777,13 @@ func _move_imp(ph: Dictionary, bubble: Control) -> void:
 
 ## 札を画面の内側に収め、ほかの札と重ならない近くの場所をさがす(上下に少しずつ、少しだけ左右にも)
 ## プレイ中の頭の上の吹き出しの場所(頭の上の位置からのずれ。出た瞬間に決めて、消えるまで変えない)と、鬼と重なって薄くしている量
-var _bubble_offset := {}
+## プレイ中: 持ち上げた高さ(id -> px)と、そのときの言葉の数(数が変わったら決め直す)
+var _play_lift := {}
+var _play_lift_n := {}
+## いまの画面のスタンプの場所(テスト用): [{target, rect, head, area}]
+var _stamp_layout: Array = []
 ## 投票の証拠の吹き出し: 頭の上からのずれ(出た瞬間に1回だけ決めて、そのあとは動かさない)
-var _ev_offset := {}
+var _ev_lift := {}
 ## カメラが止まっているか調べるための、前のフレームのカメラの位置
 var _last_cam_xf := Transform3D()
 var _bubble_dim := {}
@@ -806,29 +800,6 @@ func _body_area(cam: Camera3D, m: CharacterModel) -> Rect2:
 	var b := cam.unproject_position(foot)
 	var half := cam.unproject_position(top + cam.global_transform.basis.x * 0.45).distance_to(a)
 	return Rect2(Vector2(a.x - half, a.y), Vector2(half * 2.0, maxf(b.y - a.y, 1.0)))
-
-
-## みんなの頭(顔)の、画面の上の範囲(exclude の人はのぞく)
-func _head_areas(cam: Camera3D, vp: Vector2, exclude: int = -1) -> Array[Rect2]:
-	var out: Array[Rect2] = []
-	var right := cam.global_transform.basis.x
-	for id in _models:
-		if id == exclude:
-			continue
-		var m: CharacterModel = _models[id]
-		if m == null or not is_instance_valid(m) or not m.visible:
-			continue
-		var top := m.tag_anchor() - Vector3(0, 0.2, 0)
-		var chin := top - Vector3(0, GameConfig.HEAD_AVOID_HEIGHT, 0)
-		if cam.is_position_behind(top) or cam.is_position_behind(chin):
-			continue
-		var a := cam.unproject_position(top)
-		var b := cam.unproject_position(chin)
-		var half := cam.unproject_position(top + right * GameConfig.HEAD_AVOID_HALF_WIDTH).distance_to(a)
-		var r := Rect2(Vector2(a.x - half, a.y), Vector2(half * 2.0, maxf(b.y - a.y, 1.0)))
-		if r.intersects(Rect2(Vector2.ZERO, vp)):
-			out.append(r)
-	return out
 
 
 static func n_ctrl(n: Variant) -> Control:
@@ -848,10 +819,9 @@ func flash_tag(id: int) -> void:
 	tw.parallel().tween_property(p, "self_modulate", Color.WHITE, 0.6)
 
 
-## 頭のすぐ上の近くだけで、重なりのいちばん少ない場所(重なりの広さと、頭からのずれの両方で決める)
-func _fit_near(base: Rect2, vp: Vector2, top: float, placed: Array[Rect2]) -> Rect2:
-	return BubbleLayout.place_near(base, _bubble_area(vp, top), placed, GameConfig.STAMP_NEAR_DY,
-			[0.0, -0.3, 0.3, -0.55, 0.55], GameConfig.STAMP_NEAR_WEIGHT, 1.0, 1.5)
+## いまの画面のスタンプの場所(テスト用): [{"target", "rect", "head", "area"}](BubbleLayout.stack_above で決めたもの)
+func stamp_layout() -> Array:
+	return _stamp_layout
 
 
 ## 吹き出しを置いてよい範囲(画面のはしで切れないように)

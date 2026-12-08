@@ -96,15 +96,14 @@ func setup(state: GameState, view: WorldView, _hud: Hud) -> void:
 	_sepia_tw = create_tween()
 	_sepia_tw.tween_method(func(v: float) -> void: Toon.set_bg_sepia(v), 0.0, 1.0, GameConfig.PRANK_REVEAL_ENTER_TIME)
 	var vp := _vp()
-	_title = _big_label(tr("いたずらっ子は何を書きかえた?!"), 40, Color("C2412F"))
-	_title.position = Vector2(0, 16)
-	_title.size = Vector2(vp.x, 56)
+	# 見出しは画面の左上(スタンプの場所をふさがないように)。「1 / 3」はそのすぐ下
+	_title = _big_label(tr("いたずらっ子は何を書きかえた?!"), 34, Color("C2412F"))
+	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_title.position = Vector2(UiStyle.SAFE, 8)
 	add_child(_title)
-	_count = _big_label("", 28, GameConfig.COLOR_INK)
-	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	# (右上の⚙にかからないように、その左に)
-	_count.position = Vector2(vp.x - UiStyle.SAFE - 110 - 160, 24)
-	_count.size = Vector2(160, 40)
+	_count = _big_label("", 26, GameConfig.COLOR_INK)
+	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_count.position = Vector2(UiStyle.SAFE, 52)
 	add_child(_count)
 	_imp = PrankImp.new()
 	_imp.size = Vector2(IMP_SIZE, IMP_SIZE)
@@ -145,12 +144,9 @@ func setup(state: GameState, view: WorldView, _hud: Hud) -> void:
 	_wait.size = Vector2(vp.x, 40)
 	_wait.visible = false
 	add_child(_wait)
-	# 名札(全員。足もと)
+	# 名札(全員。足もと。鬼は「(鬼)」つきで赤。件ごとに _set_oni_tag で付けかえる)
 	for a in state.actors:
-		var n := Locale.actor_name(a.display_name)
-		if a.id == state.local_player_id:
-			n += tr("(あなた)")
-		var pill := UiStyle.pill(n, 20, true)
+		var pill := UiStyle.pill(_tag_text(a.id, -1), 20, true)
 		(pill.get_child(0) as Label).add_theme_color_override("font_color", GameConfig.COLOR_PAPER)
 		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(pill)
@@ -178,6 +174,25 @@ func _button(text: String, accent: bool) -> Button:
 	UiStyle.button(b, accent, 26, GameConfig.COLOR_PAPER if accent else GameConfig.COLOR_INK)
 	add_child(b)
 	return b
+
+
+## 名札の文字: 名前(自分は「(あなた)」、鬼は「(鬼)」つき)
+func _tag_text(id: int, oni: int) -> String:
+	var a := _state.get_actor(id)
+	var n := Locale.actor_name(a.display_name) if a else "?"
+	if id == _state.local_player_id:
+		n += tr("(あなた)")
+	if id == oni:
+		n += tr("(鬼)")
+	return n
+
+
+## 名札の「(鬼)」を、その件の鬼に付けかえる(鬼の名札は赤)
+func _set_oni_tag(oni: int) -> void:
+	for id in _tags:
+		var pill: PanelContainer = _tags[id]
+		(pill.get_child(0) as Label).text = _tag_text(int(id), oni)
+		UiStyle.set_pill_color(pill, HeadOverlay.ONI_TAG_BG if int(id) == oni else GameConfig.COLOR_INK)
 
 
 func _vp() -> Vector2:
@@ -241,6 +256,7 @@ func _next_item() -> void:
 	_count.text = "%d / %d" % [_idx + 1, _items.size()]
 	_next.text = tr("次へ ▶")
 	# その時の場面: 全員前を向いて座り、鬼はその時の場所に
+	_set_oni_tag(int(it.get("oni", _state.oni_id)))
 	if _view:
 		var oni := int(it.get("oni", _state.oni_id))
 		var op: Vector3 = it.get("oni_pos", Vector3.INF)
@@ -470,7 +486,7 @@ func _layout() -> void:
 		var sp := cam.unproject_position(foot)
 		pill.reset_size()
 		var pr := Rect2(Vector2(sp.x - pill.size.x * 0.5, sp.y + 4.0), pill.size)
-		pr = BubbleLayout.clamp_into(pr, Rect2(4.0, 76.0, vp.x - 8.0, vp.y - 80.0))
+		pr = BubbleLayout.clamp_into(pr, Rect2(4.0, 8.0, vp.x - 8.0, vp.y - 12.0))
 		# (「スキップ ▶▶」「次へ ▶」の下にかくれないように、重なるならボタンの上へ)
 		for b in [_skip, _next]:
 			var br := (b as Control).get_global_rect().grow(4.0)
@@ -508,19 +524,6 @@ func _layout() -> void:
 		_place_pop(int(_pop_label.get_meta("who")))
 
 
-## よけるもの: 名札・上の見出し・右下のボタン
-func _obstacles() -> Array[Rect2]:
-	var vp := _vp()
-	var out: Array[Rect2] = [Rect2(0, 0, vp.x, 72)]
-	for id in _tags:
-		var pill: Control = _tags[id]
-		if pill.visible:
-			out.append(Rect2(pill.position, pill.size).grow(3.0))
-	for b in [_skip, _next]:
-		out.append((b as Control).get_global_rect().grow(6.0))
-	return out
-
-
 static func _overlap(r: Rect2, list: Array[Rect2]) -> float:
 	var sum := 0.0
 	for o in list:
@@ -530,22 +533,17 @@ static func _overlap(r: Rect2, list: Array[Rect2]) -> float:
 	return sum
 
 
-## 頭の上の言葉の並べ方を決める(1回だけ)。届く人から順に、頭の上に置けるか試し、重なるなら上や横にずらす
+## 頭の上の言葉の並べ方を決める(1回だけ)。BubbleLayout.stack_above(全部の画面で同じ決め方):
+## 届いた人の頭の真上に、下から積む(古いものが下、届く1枚がいちばん上)。横にはずらさない。鬼の頭の上には出さない
 func _place_all() -> void:
 	_placed = true
 	_blocks.clear()
-	var vp := _vp()
-	var avoid := _obstacles()
-	var tid := int(_items[_idx]["target"]) if _idx < _items.size() else -1
-	var order: Array = _heads.keys()
-	# (届く人が先。そのあとは、画面の上の人から)
-	order.sort_custom(func(a, b) -> bool:
-		if int(a) == tid or int(b) == tid:
-			return int(a) == tid
-		return _head_point(int(a)).y < _head_point(int(b)).y)
-	for id in order:
+	_stamp_layout.clear()
+	var area := Rect2(4.0, 8.0, _vp().x - 8.0, _vp().y - 12.0)
+	var entries := []
+	for id in _heads:
 		var lst: Array = _heads[id]
-		if lst.is_empty():
+		if lst.is_empty() or int(id) == _oni_now():
 			continue
 		var w := 0.0
 		var h := 0.0
@@ -557,23 +555,39 @@ func _place_all() -> void:
 		# (届く1枚は、書きかえで少し長くなることがあるので、横によゆう)
 		w += 12.0
 		h -= 3.0
-		var hp := _head_point(int(id))
-		var base := Rect2(hp.x - w * 0.5, hp.y - 6.0 - h, w, h)
-		var area := Rect2(4.0, 76.0, vp.x - 8.0, vp.y - 80.0)
-		var best := BubbleLayout.place_near(base, area, avoid, [0.0, -16.0, -32.0, -48.0, -64.0, -84.0, -104.0, -128.0],
-				[0.0, -0.6, 0.6, -1.1, 1.1], 1.0, 50.0)
-		avoid.append(best.grow(4.0))
-		_blocks[int(id)] = best
-		# 下から積む(古いものが下、新しいもの(届く1枚)がいちばん上)
-		var y := best.end.y
+		entries.append({"id": int(id), "head": _head_point(int(id)), "size": Vector2(w, h)})
+	var blocks := BubbleLayout.stack_above(entries, area)
+	for e in entries:
+		var id: int = e["id"]
+		var best: Rect2 = blocks[id]
+		_blocks[id] = best
+		_stamp_layout.append({"target": id, "rect": best, "head": e["head"], "area": area})
+		var lst: Array = _heads[id]
+		var sizes := []
 		for c in lst:
-			var p: Control = c["panel"]
-			y -= p.size.y
-			c["pos"] = Vector2(best.position.x, y)
+			sizes.append((c["panel"] as Control).size)
+		var pos := BubbleLayout.stack_items(best, sizes, 3.0)
+		for k in lst.size():
+			var c: Dictionary = lst[k]
+			c["pos"] = Vector2(best.position.x, (pos[k] as Vector2).y)
 			c["slot_w"] = best.size.x
-			y -= 3.0
 			if not c.get("pending", false):
-				p.visible = true
+				(c["panel"] as Control).visible = true
+
+
+## いまの件の鬼
+func _oni_now() -> int:
+	if _idx >= 0 and _idx < _items.size():
+		return int(_items[_idx].get("oni", _state.oni_id))
+	return _state.oni_id
+
+
+## いまの画面のスタンプの場所(テスト用): [{"target", "rect", "head", "area"}]
+var _stamp_layout: Array = []
+
+
+func stamp_layout() -> Array:
+	return _stamp_layout
 
 
 ## 結果の文字: 届いた人の名札の下。吹き出し・ボタンに重なるときは、画面の下のまん中

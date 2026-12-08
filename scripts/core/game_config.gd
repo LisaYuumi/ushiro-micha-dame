@@ -147,9 +147,6 @@ const SCORE_REASON_TIME := 1.5
 const LOBBY_CAM_SPEED := 0.06
 ## ほかの人どうしの言葉: 頭の上に出す数(今その人が持っている言葉を全部。新しいものが上。STAMP_SLOTS と同じにする)
 const HEAD_STAMP_CHIPS := 3
-## 頭の上の言葉がよける、みんなの頭の大きさ(m。名札の位置から下へ・左右の半分)
-const HEAD_AVOID_HEIGHT := 0.55
-const HEAD_AVOID_HALF_WIDTH := 0.3
 ## 歩いている鬼が前を通って、頭の上の言葉と重なっている間に薄くするか(いまは薄くしない。ちらついて変に見えたので。
 ## 言葉はいつも同じ濃さで、鬼より手前に出る)と、薄くするときの濃さ
 const STAMP_DIM_UNDER_ONI := false
@@ -513,12 +510,10 @@ const PRANK_BOT_TRUST_MULT := 0.75
 const PRANK_REVEAL_PACE := 1.0
 const PRANK_REVEAL_WAIT_MAX := 30.0
 ## 蜃気楼のネタばらし(左右の画面)のカメラ: 輪のまん中からのきょり・高さ(m)・横の見える角度(度)
-## プレイ中の頭の上の吹き出し: 頭のすぐ上からずらしてよい高さ(px。上へ)と、ずれの重さ(大きいほど、重なっても頭の近くを選ぶ)
-const STAMP_NEAR_DY := [0.0, -10.0, -20.0, -32.0, -44.0]
-const STAMP_NEAR_WEIGHT := 40.0
-## 投票の証拠の吹き出し: 頭の上から上へずらす候補(px)と、頭からのずれの重さ(小さいほど、重なりをよけるために離れてよい)
-const EVIDENCE_NEAR_DY := [0.0, -18.0, -36.0, -54.0, -72.0, -96.0, -120.0]
-const EVIDENCE_NEAR_WEIGHT := 8.0
+## スタンプ(吹き出し)の置き場所(BubbleLayout.stack_above。全部の画面で同じ。変えてはいけないルールは AI_BRIEF の「変えてはいけないルール」):
+## 頭の点と、いちばん下の吹き出しのすき間(px)/ほかの人の吹き出しと重なるときに、上へ持ち上げてよい高さ(px。これより上へは行かず、重なったままにする)
+const STAMP_HEAD_GAP := 4.0
+const STAMP_MAX_LIFT := 150.0
 ## 「鬼のかち!」の全体のカメラから、真上の投票のカメラへ動く時間(秒)
 const VOTE_CAM_BLEND_TIME := 1.0
 ## いたずらっ子の回想に入るとき: セピア色に変わる時間(秒)
@@ -527,7 +522,7 @@ const PRANK_REVEAL_ENTER_TIME := 0.5
 const PRANK_REVEAL_MAX_CHIPS := 3
 const PRANK_REVEAL_CHIP_FONT := 19
 ## いたずらっ子の回想: 鬼が届いた人のすぐうしろにいたら、これだけ(m)離れるまで歩く輪にそって先へずらす
-const PRANK_REVEAL_ONI_CLEAR := 1.3
+const PRANK_REVEAL_ONI_CLEAR := 2.2
 ## 蜃気楼のしょうたい: パネルのカメラ(真上から何度だけ手前にかたむけるか)と、輪(席のうしろの落とし物)のまわりのよゆう(m)
 const MIRAGE_REVEAL_CAM_TILT := 30.0
 const MIRAGE_REVEAL_RING_MARGIN := 0.25
