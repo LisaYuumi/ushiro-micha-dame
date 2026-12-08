@@ -530,7 +530,7 @@ const PRANK_REVEAL_CHIP_FONT := 19
 const PRANK_REVEAL_ONI_CLEAR := 1.3
 ## 蜃気楼のしょうたい: パネルのカメラ(真上から何度だけ手前にかたむけるか)と、輪(席のうしろの落とし物)のまわりのよゆう(m)
 const MIRAGE_REVEAL_CAM_TILT := 30.0
-const MIRAGE_REVEAL_RING_MARGIN := 0.4
+const MIRAGE_REVEAL_RING_MARGIN := 0.25
 const PRANK_REVEAL_FONT := 48
 
 # --- 蜃気楼!(海辺だけ): 本物が見えるのは少しの人だけ。ほかの全員には、同じ場所にニセの落とし物が見える ---

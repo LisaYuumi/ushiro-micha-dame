@@ -26,8 +26,10 @@ const FAKE_LAYER := 19
 ## パネルのカメラが映すキャラの層
 const CHAR_LAYER := 17
 ## パネルの色(左 = 本物チーム、右 = 蜃気楼チーム)と、見出しの文字の色
-const PANEL_COLORS := [Color("D8F0DC"), Color("E8DDF6")]
-const TEAM_COLORS := [Color("1E7A43"), Color("7A45B8")]
+const PANEL_COLORS := [Color("F8EACB"), Color("EBDFF8")]
+const TEAM_COLORS := [Color("C2412F"), Color("7A45B8")]
+## チームの人のまわりの光(黄色)
+const GLOW_COLOR := Color("FFE65A")
 ## 上の見出しの高さ・下のボタンの帯の高さ・パネルの見出しの高さ
 const TOP_H := 64.0
 const BOTTOM_H := 84.0
@@ -161,7 +163,7 @@ func _build_ui() -> void:
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
-	var title := _big_label(tr("蜃気楼のしょうたい!"), 44, Color("2E7FB8"))
+	var title := _big_label(tr("蜃気楼のしょうたい!"), 44, Color("8A4FD0"))
 	title.position = Vector2(0, 6)
 	title.size = Vector2(vp.x, TOP_H - 6)
 	add_child(title)
@@ -189,12 +191,12 @@ func _build_ui() -> void:
 			who = tr("%s には…") % _names(ids)
 		else:
 			who = tr("ほかのみんなには…")
-		var hl := _big_label(who, 28, TEAM_COLORS[side])
+		var hl := _big_label(who, 28, GameConfig.COLOR_INK)
 		hl.position = rect.position + Vector2(8, 4)
 		hl.size = Vector2(rect.size.x - 16, 34)
 		hl.clip_text = true
 		add_child(hl)
-		var sub := _big_label(tr("(本物が見えていた)") if side == 0 else tr("(蜃気楼が見えていた)"), 18, TEAM_COLORS[side])
+		var sub := _big_label(tr("(本物が見えていた)") if side == 0 else tr("(蜃気楼が見えていた)"), 18, Color("6B6B78"))
 		sub.position = rect.position + Vector2(8, 36)
 		sub.size = Vector2(rect.size.x - 16, 22)
 		add_child(sub)
@@ -247,7 +249,7 @@ func _build_ui() -> void:
 		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		over.add_child(shade)
 		var pd := {"rect": area, "cam": cm, "box": c, "over": over, "shade": shade, "team": ids, "side": side,
-				"bubbles": {}, "bub_nodes": {}, "bub_pos": {}, "planes": [], "marks": [], "texts": []}
+				"bubbles": {}, "bub_nodes": {}, "bub_pos": {}, "planes": [], "marks": [], "texts": [], "lines": []}
 		shade.draw.connect(_draw_shade.bind(pd))
 		_panels.append(pd)
 		# 名札(全員)
@@ -330,13 +332,15 @@ func _draw_shade(pd: Dictionary) -> void:
 	var side: int = pd["side"]
 	var team: Array = pd["team"]
 	var rad := _body_radius(pd)
+	# (届いた言葉: 送った人から届いた人へ、細い線を残す)
+	for ln in pd["lines"]:
+		shade.draw_line(_head(pd, int(ln[0])), _head(pd, int(ln[1])), Color(GameConfig.COLOR_INK, 0.45), 2.0, true)
 	for id in _seated_ids():
 		var c := (_head(pd, id) + _foot(pd, id)) * 0.5
 		if id in team:
-			var col: Color = TEAM_COLORS[side]
-			shade.draw_circle(c, rad * 1.25, Color(col, 0.18))
-			shade.draw_arc(c, rad * 1.25, 0.0, TAU, 40, Color(col, 0.9), 4.0, true)
-			shade.draw_arc(c, rad * 1.45, 0.0, TAU, 40, Color(col, 0.35), 3.0, true)
+			# チームの人: まわりに黄色い光(2D は 3D の上に重なるので、体にかからない太い輪にする)
+			shade.draw_arc(c, rad * 1.45, 0.0, TAU, 48, Color(GLOW_COLOR, 0.35), rad * 0.5, true)
+			shade.draw_arc(c, rad * 1.2, 0.0, TAU, 48, Color(GLOW_COLOR, 0.85), rad * 0.3, true)
 		else:
 			shade.draw_circle(c, rad * 1.15, Color(PANEL_COLORS[side], 0.62))
 
@@ -423,7 +427,7 @@ func _process(delta: float) -> void:
 	if not _shown_real and _real_node and t >= 0.0 and oni_a >= _real_angle:
 		_shown_real = true
 		_pop_node(_real_node)
-		_add_mark(_panels[0], _item_pos(_real_seat), Color("E8892B"))
+		_add_mark(_panels[0], _item_pos(_real_seat), Color("E5483B"))
 		AudioDirector.sfx("vote_pon", -8.0)
 	for i in _fakes.size():
 		var n: Node3D = _fake_nodes[i]
@@ -540,6 +544,7 @@ func _run_planes(t: float) -> void:
 				node.queue_free()
 				p["node"] = null
 				_add_bubble(pd, int(p["target"]), str(p["kind"]), int(p["sender"]))
+				(pd["lines"] as Array).append([int(p["sender"]), int(p["target"])])
 				AudioDirector.sfx("vote_pon", -10.0, 1.0 + 0.05 * float((pd["bubbles"] as Dictionary).size()))
 
 
