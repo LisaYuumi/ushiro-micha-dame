@@ -1163,6 +1163,9 @@ func send_stamp(sender_id: int, target_id: int, kind: String) -> bool:
 	events.append({"type": "stamp", "sender": sender_id, "target": target_id, "kind": shown_kind, "amano": amano})
 	stamp_log.append({"sender": sender_id, "target": target_id, "kind": shown_kind, "truthful": truthful, "t": _round_time, "amano": amano,
 			"sender_name": sender.display_name, "sender_oni": sender_id == oni_id})
+	# 蜃気楼のしょうたいで、蜃気楼の間に送られた言葉を紙ひこうきで再現するために覚えておく
+	if mirage_on and not mirage_done and mirage_replay.has("stamps"):
+		(mirage_replay["stamps"] as Array).append({"sender": sender_id, "target": target_id, "kind": shown_kind})
 	return true
 
 
@@ -1912,7 +1915,7 @@ func _start_mirage() -> void:
 	mirage_on = true
 	mirage_done = false
 	_mirage_end_angle = oni_angle + GameConfig.MIRAGE_LAPS * TAU
-	mirage_replay = {"start": oni_angle, "end": _mirage_end_angle, "fakes": [], "real": {}}
+	mirage_replay = {"start": oni_angle, "end": _mirage_end_angle, "fakes": [], "real": {}, "stamps": []}
 	# 本物が見える人(鬼以外からランダム)
 	var others := []
 	for a in actors:

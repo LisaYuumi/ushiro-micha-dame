@@ -528,9 +528,9 @@ const PRANK_REVEAL_MAX_CHIPS := 3
 const PRANK_REVEAL_CHIP_FONT := 19
 ## いたずらっ子の回想: 鬼が届いた人のすぐうしろにいたら、これだけ(m)離れるまで歩く輪にそって先へずらす
 const PRANK_REVEAL_ONI_CLEAR := 1.3
-const MIRAGE_REVEAL_CAM_DIST := 4.6
-const MIRAGE_REVEAL_CAM_HEIGHT := 7.6
-const MIRAGE_REVEAL_CAM_FOV := 68.0
+## 蜃気楼のしょうたい: パネルのカメラ(真上から何度だけ手前にかたむけるか)と、輪(席のうしろの落とし物)のまわりのよゆう(m)
+const MIRAGE_REVEAL_CAM_TILT := 30.0
+const MIRAGE_REVEAL_RING_MARGIN := 0.4
 const PRANK_REVEAL_FONT := 48
 
 # --- 蜃気楼!(海辺だけ): 本物が見えるのは少しの人だけ。ほかの全員には、同じ場所にニセの落とし物が見える ---

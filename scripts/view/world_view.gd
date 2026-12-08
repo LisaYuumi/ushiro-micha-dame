@@ -1224,6 +1224,9 @@ var _sky_color := Color.WHITE
 const DARK_SKY := Color(0.02, 0.03, 0.08)
 
 
+var _sun: DirectionalLight3D
+
+
 func _build_environment() -> void:
 	var env := Environment.new()
 	_env = env
@@ -1239,6 +1242,7 @@ func _build_environment() -> void:
 
 	# アニメ塗りの陰の向きを決める光。リアルな影は落とさない(見た目のためと、スマホで軽くするため)
 	var sun := DirectionalLight3D.new()
+	_sun = sun
 	sun.rotation_degrees = Vector3(-55, 30, 0)
 	sun.shadow_enabled = false
 	add_child(sun)
@@ -3027,6 +3031,22 @@ func set_prank_actor(id: int, pos: Vector3, yaw: float, pose: String) -> void:
 		_vote_scene[id]["pos"] = Vector3(pos.x, 0.0, pos.z)
 		_vote_scene[id]["yaw"] = yaw
 		_vote_scene[id]["pose"] = pose
+
+
+## 蜃気楼のしょうたい: 全員(と足もとの丸い影)に、見え方の層 bit を足す/外す(左右のパネルのカメラで、キャラだけ映すため)
+## light_bits: 光(太陽)にも足す/外す層(キャラの層のほかに、落とし物の層など)
+func set_actors_extra_layer(bit: int, on: bool, light_bits: int = 0) -> void:
+	# (Godot 4 では、カメラの見え方の層で光も選ばれる。その層だけ映すカメラでも、光が当たるように)
+	if _sun and is_instance_valid(_sun):
+		var lb := bit | light_bits
+		_sun.layers = (_sun.layers | lb) if on else (_sun.layers & ~lb)
+	for id in _actor_nodes:
+		var m := _actor_nodes[id] as CharacterModel
+		if m and is_instance_valid(m):
+			m.set_layers((m.get_layers() | bit) if on else (m.get_layers() & ~bit))
+		var blob: MeshInstance3D = _blobs.get(id)
+		if blob and is_instance_valid(blob):
+			blob.layers = (blob.layers | bit) if on else (blob.layers & ~bit)
 
 
 ## 回想用: このラウンドの落とし物と同じ形のものを、もう1つ作る(見せるのは呼んだ側)

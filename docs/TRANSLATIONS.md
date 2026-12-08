@@ -17,7 +17,7 @@
 
 訳さないもの: 人の名前の例(あおい)、書道の字の飾り(友・夢・花)、絵文字。
 
-## 一覧(669)
+## 一覧(672)
 
 | キー(日本語の元の文) | 英語 |
 |---|---|
@@ -361,10 +361,13 @@
 | ドクン…うしろを鬼が通っている! | Thump... the oni is right behind you! |
 | ドック | Ba- |
 | 蜃気楼のしょうたい! | The Mirage Revealed! |
-| 本物が見えていた人 | Saw the real thing |
+| %s には… | What %s saw… |
+| ほかのみんなには… | What everyone else saw… |
+| (本物が見えていた) | (saw the real thing) |
+| (蜃気楼が見えていた) | (saw the mirage) |
+| ニセモノ! | Fake! |
 | 蜃気楼チーム | Mirage team |
-| ほか全員 | Everyone else |
-| 本物はこっち! | The real one is here! |
+| 本物! | Real! |
 | 本当は落としていなかった! | Nothing was really dropped! |
 | ・ |  /  |
 | 鬼やりたい!🙋 | I want to be oni!🙋 |

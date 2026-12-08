@@ -877,6 +877,10 @@ func set_name_visible(v: bool) -> void:
 		_name_tag.visible = v
 
 
+func get_layers() -> int:
+	return _layer_bits
+
+
 ## 自分のカメラから隠すときなどに、すべての見た目のレイヤーをまとめて変える
 func set_layers(layer_bits: int) -> void:
 	_layer_bits = layer_bits
