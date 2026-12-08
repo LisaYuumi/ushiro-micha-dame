@@ -1522,7 +1522,8 @@ func _test_mirage() -> void:
 	var fake_target := s.get_actor_at_seat(seat)
 	var team := -1
 	for a in s.actors:
-		if a.id != s.oni_id and not (a.id in s.mirage_true) and a.id != fake_target.id and a.role == GameState.Role.SEATED:
+		if a.id != s.oni_id and not (a.id in s.mirage_true) and a.id != fake_target.id and a.role == GameState.Role.SEATED \
+				and a.seat_index != s.drop_target_seat:
 			team = a.id
 	_check(s.perceived_item_behind(team, fake_target) and not s.perceived_item_behind(s.mirage_true[0], fake_target),
 			"蜃気楼: 蜃気楼チームにはニセが見えて、本物が見える人には見えない")
@@ -1535,12 +1536,29 @@ func _test_mirage() -> void:
 	if s.stamp_block_reason(team, fake_target.id) == "":
 		s.send_stamp(team, fake_target.id, Stamps.DROPPED)
 		_check(int(s.lie_counts.get(team, 0)) == lies_before, "蜃気楼: ニセを信じた「落ちてる」はウソにならない")
-	# 鬼が1周したら終わる(本物が全員に見える)
-	for k in 4000:
+	# ラウンドの最後まで続く: 鬼が1周しても、追いかけっこの間も、ニセは見えたまま。ラウンドが終わったら全員に本物
+	var saw_chase := false
+	var stayed := true
+	for k in 12000:
 		s.tick(0.05)
-		if s.mirage_done or s.phase == GameState.Phase.CHASE:
+		s.take_events()
+		if s.phase == GameState.Phase.RESULT:
 			break
-	_check(s.mirage_done and s.mirage_sees_real(team), "蜃気楼: 鬼が1周したら終わって、本物が全員に見える")
+		if s.phase == GameState.Phase.CHASE:
+			saw_chase = true
+		elif s.handkerchief_on_floor and not saw_chase:
+			# 追いかけっこを必ず起こす(落とされた人が拾う)
+			var tg := s.get_actor_at_seat(s.drop_target_seat)
+			if tg and tg.id != team:
+				s.pick_up(tg.id)
+				s.take_events()
+				saw_chase = s.phase == GameState.Phase.CHASE
+		if s.mirage_done or not (seat in s.mirage_fakes_shown) or s.mirage_sees_real(team):
+			stayed = false
+	if GameConfig.MIRAGE_UNTIL_ROUND_END:
+		_check(stayed and saw_chase, "蜃気楼: 1周しても・追いかけっこの間も終わらず、ニセは見えたまま")
+	_check(s.phase == GameState.Phase.RESULT and s.mirage_done and s.mirage_sees_real(team) and s.mirage_true_shown == s.mirage_true,
+			"蜃気楼: ラウンドが終わったら終わって、本物が全員に見える(ネタばらしの記録も確定)")
 
 
 ## 海辺の砂のお城: 抱えて走ると小さくなり、転ぶと崩れてもっと小さくなる。小さいほど少し速い

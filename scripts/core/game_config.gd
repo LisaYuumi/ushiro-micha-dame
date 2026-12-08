@@ -541,7 +541,11 @@ const MIRAGE_TRUE_SMALL := 1
 const MIRAGE_FAKE_SPOTS := 1
 const MIRAGE_FAKE_SPOTS_BIG := 1
 const MIRAGE_TWO_SPOTS_MIN := 6
-## 蜃気楼の長さ(鬼が何周するまで)
+## 蜃気楼の長さ: true = 始まったらそのラウンドの最後まで(鬼が座る・つかまえる・お手つきでラウンドが終わるまで)。
+## 追いかけっこの間もニセは見えたまま。投票・ネタばらしのときにふつうの見え方にもどる。
+## false = 鬼が MIRAGE_LAPS 周したところで終わる(途中でニセが消えて、本物が見えるようになる)
+const MIRAGE_UNTIL_ROUND_END := true
+## 鬼が何周するまで: ニセが現れるのはこの間のどこか。MIRAGE_UNTIL_ROUND_END が false なら、蜃気楼もここで終わる
 const MIRAGE_LAPS := 1.0
 ## 終わったときに、ニセがすっと薄くなる秒数/始まったときに画面のふちがゆらゆらする秒数
 const MIRAGE_FADE := 0.7

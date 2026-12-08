@@ -1914,8 +1914,10 @@ func _name_of(actor_id: int) -> String:
 func _start_mirage() -> void:
 	mirage_on = true
 	mirage_done = false
-	_mirage_end_angle = oni_angle + GameConfig.MIRAGE_LAPS * TAU
-	mirage_replay = {"start": oni_angle, "end": _mirage_end_angle, "fakes": [], "real": {}, "stamps": []}
+	# ニセが現れるのは MIRAGE_LAPS 周のあいだ。蜃気楼そのものは(設定しだいで)ラウンドの最後まで
+	var fake_until := oni_angle + GameConfig.MIRAGE_LAPS * TAU
+	_mirage_end_angle = INF if GameConfig.MIRAGE_UNTIL_ROUND_END else fake_until
+	mirage_replay = {"start": oni_angle, "end": fake_until, "fakes": [], "real": {}, "stamps": []}
 	# 本物が見える人(鬼以外からランダム)
 	var others := []
 	for a in actors:
@@ -1948,7 +1950,7 @@ func _start_mirage() -> void:
 		var ang := seat_angle(seat)
 		while ang <= oni_angle + 0.05:
 			ang += TAU
-		if ang >= _mirage_end_angle:
+		if ang >= fake_until:
 			ang -= TAU
 		if ang <= oni_angle:
 			continue
@@ -1960,8 +1962,13 @@ func _start_mirage() -> void:
 func _tick_mirage() -> void:
 	if not mirage_on or mirage_done:
 		return
-	if phase != Phase.WALKING and phase != Phase.DROPPED:
+	if phase == Phase.RESULT:
 		_end_mirage()
+		return
+	if phase == Phase.CHASE:
+		# 追いかけっこ: ラウンドの最後まで続ける設定なら、そのまま(ニセも見えたまま)
+		if not GameConfig.MIRAGE_UNTIL_ROUND_END:
+			_end_mirage()
 		return
 	for p in _mirage_plan.duplicate():
 		if oni_angle >= float(p["angle"]):
@@ -2493,6 +2500,9 @@ func _lights_on() -> void:
 func _finish(winner_id: int, loser_id: int, reason: String) -> void:
 	_lights_on()
 	phase = Phase.RESULT
+	# 蜃気楼はラウンドの終わりで必ず終わる(ネタばらし用の記録もここで確定)
+	if mirage_on and not mirage_done:
+		_end_mirage()
 	result = {"winner": winner_id, "loser": loser_id, "reason": reason}
 	match reason:
 		"sat":
