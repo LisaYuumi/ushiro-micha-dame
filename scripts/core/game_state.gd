@@ -172,8 +172,6 @@ var prank_reveal_on := false
 var amano_on := false
 ## 試合が終わったあとの「次の舞台」(ルーム主が記念写真の画面で選ぶ。"" = まだ選んでいない / "random" = おまかせ)
 var next_stage := ""
-## ボットの言い直しの予定 [{"at"(ラウンドの秒), "sender", "target", "kind"}]
-var _bot_fixes: Array = []
 ## 蜃気楼!: 起きている間か・本物が見える人(鬼以外から少し。ホストだけが全員分を知る。参加者には自分のことだけ)・
 ## ニセの場所の席と、鬼がそこを通る角度(この角度を過ぎたらニセが現れる)・現れたニセの席・始まり/終わりの鬼の角度・
 ## 終わった(true になったら、本物が全員に見える。ニセはすっと消える)
@@ -694,7 +692,6 @@ func _begin_round(seat_ids: Array, oni: int) -> void:
 	prank_log = []
 	prank_reveal_on = false
 	amano_on = false
-	_bot_fixes = []
 	mirage_on = false
 	mirage_true = []
 	_mirage_plan = []
@@ -769,7 +766,6 @@ func tick(delta: float) -> void:
 		_event_angle = INF
 		_start_event(event_kind)
 	_tick_mirage()
-	_tick_bot_fixes()
 	if is_night() and (phase == Phase.WALKING or phase == Phase.DROPPED) and oni_angle >= _blackout_angle:
 		# 夜の教室は停電の代わりに雷: 一瞬だけ部屋全体が明るくなり、暗い席のうしろも見える
 		_blackout_angle = INF
@@ -1131,13 +1127,8 @@ func send_stamp(sender_id: int, target_id: int, kind: String) -> bool:
 		var oni_a := get_actor(oni_id)
 		prank_log.append({"sender": sender_id, "target": target_id, "orig": kind, "flipped": shown_kind,
 				"heads": heads, "oni_pos": oni_a.position if oni_a else Vector3.ZERO, "oni_yaw": oni_a.yaw if oni_a else 0.0})
-		# (すぐ言い直せるように、同じ相手にもう1回送れる)
-		sender.stamped_targets.erase(target_id)
 		events.append({"type": "pranked", "sender": sender_id, "target": target_id, "orig": kind, "flipped": shown_kind,
 				"private_to": sender_id})
-		if sender.is_bot and rng.randf() < GameConfig.PRANK_BOT_FIX_CHANCE:
-			_bot_fixes.append({"at": _round_time + GameConfig.PRANK_BOT_FIX_DELAY * rng.randf_range(0.8, 1.4),
-					"sender": sender_id, "target": target_id, "kind": kind})
 	if not active_stamps.has(target_id):
 		active_stamps[target_id] = []
 	active_stamps[target_id].append({
@@ -1889,17 +1880,6 @@ func _should_prank(sender_id: int) -> bool:
 	if oni_angle - _last_prank_angle < GameConfig.PRANK_MIN_GAP_LAPS * TAU:
 		return false
 	return rng.randf() < GameConfig.PRANK_CHANCE
-
-
-## ボットの言い直し(書き換えられたら、ときどき同じ相手に本当に送りたかった言葉をもう一度)
-func _tick_bot_fixes() -> void:
-	if _bot_fixes.is_empty():
-		return
-	for f in _bot_fixes.duplicate():
-		if _round_time >= float(f["at"]):
-			_bot_fixes.erase(f)
-			if stamp_block_reason(int(f["sender"]), int(f["target"])) == "":
-				send_stamp(int(f["sender"]), int(f["target"]), str(f["kind"]))
 
 
 ## 称号の理由に使う、実際の言葉(最後のものを残す)

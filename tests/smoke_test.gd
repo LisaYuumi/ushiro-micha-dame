@@ -1484,7 +1484,7 @@ func _test_prankster() -> void:
 			ok_sent = true
 			break
 	if ok_sent:
-		_check(not (y.id in x.stamped_targets), "いたずらっ子: 書き換えられたら、同じ相手にすぐ言い直せる")
+		_check(y.id in x.stamped_targets and s.stamp_block_reason(x.id, y.id) != "", "いたずらっ子: 書き換えられても、同じ相手には1回しか送れない")
 		var other := s.get_actor_at_seat(2).id
 		var st_other: Dictionary = (s.snapshot(other)["stamps"][y.id] as Array)[0]
 		var st_self: Dictionary = (s.snapshot(x.id)["stamps"][y.id] as Array)[0]

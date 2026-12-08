@@ -506,9 +506,7 @@ const PRANK_FLY_IN := 0.25
 const PRANK_ERASE := 0.35
 const PRANK_WRITE := 0.4
 const PRANK_FLY_OUT := 0.3
-## ボットが書き換えられたら、言い直しを送る確率/言い直すまでの秒数/このラウンドのボットが届いた言葉を信じる確率の倍率
-const PRANK_BOT_FIX_CHANCE := 0.5
-const PRANK_BOT_FIX_DELAY := 1.6
+## いたずらっ子のラウンドで、ボットが届いた言葉を信じる確率の倍率
 const PRANK_BOT_TRUST_MULT := 0.75
 ## いたずらっ子のネタばらし(投票の結果のあと「次へ」で): 書き換え1つあたりの秒数・吹き出しの文字の大きさ
 ## ネタばらしの回想: 1件の再現の速さ(1 = ふつう。大きいほどゆっくり)と、オンラインで全員を待ついちばん長い秒数
