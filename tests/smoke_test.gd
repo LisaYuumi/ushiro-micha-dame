@@ -1561,6 +1561,79 @@ func _test_mirage() -> void:
 			"蜃気楼: ラウンドが終わったら終わって、本物が全員に見える(ネタばらしの記録も確定)")
 
 
+## 蜃気楼で早く落としても、ニセのほうがあとから出てバレないように:
+## チームには本物の音は届かず、ニセは本物を落とした席のすぐ次で出る(ボットの鬼は、ふつうは本物より前に出す)
+func _test_mirage_early_drop() -> void:
+	# 人の鬼が、いちばん最初の席ですぐ落とす
+	var s := GameState.new()
+	s.stage = "beach"
+	s.start_match(43, true)
+	s.event_kind = "mirage"
+	s.event_round = s.round_index
+	s.restart_round()
+	s.take_events()
+	var oni := s.get_actor(s.oni_id)
+	var target_angle := s.next_seat_crossing
+	while s.oni_angle < target_angle - 0.01:
+		s.tick(STEP)
+	if s.get_actor_at_seat(s._seat_at_angle(target_angle)) == null:
+		return
+	s.take_events()
+	_check(s.oni_drop(oni.id), "蜃気楼(人の鬼): すぐ落とせる")
+	var drop_ev := {}
+	for e in s.take_events():
+		if e["type"] == "dropped":
+			drop_ev = e
+	var team := s.mirage_team()
+	_check(not team.is_empty() and team.all(func(id): return id in drop_ev.get("not_for", [])) and not (s.mirage_true[0] in drop_ev.get("not_for", [])),
+			"蜃気楼: 蜃気楼チームには本物の落ちる音が届かない(本物が見える人には届く)")
+	var step := TAU / s.seat_count
+	var fake_ev := {}
+	var fake_angle := 0.0
+	for k in 400:
+		s.tick(STEP)
+		for e in s.take_events():
+			if e["type"] == "mirage_fake" and fake_ev.is_empty():
+				fake_ev = e
+				fake_angle = s.oni_angle
+		if not fake_ev.is_empty() or s.phase != GameState.Phase.DROPPED:
+			break
+	_check(not fake_ev.is_empty() and fake_angle - s.drop_angle <= step * 2.0 + 0.01 and int(fake_ev["seat"]) != s.drop_target_seat,
+			"蜃気楼: 本物を先に落としたら、ニセはそのすぐ次の席で出る(1周も待たない)")
+	# ボットの鬼: ニセは本物を落とす前に出る(前に席があれば)
+	var before := 0
+	var total := 0
+	for seed in range(60, 80):
+		var b := GameState.new()
+		b.stage = "beach"
+		b.start_match(seed)
+		b.event_kind = "mirage"
+		b.event_round = b.round_index
+		b.restart_round()
+		if b.oni_is_player:
+			continue
+		var fake_t := -1.0
+		var drop_t := -1.0
+		var t := 0.0
+		for k in 6000:
+			b.tick(STEP)
+			t += STEP
+			for e in b.take_events():
+				if e["type"] == "mirage_fake" and fake_t < 0.0:
+					fake_t = t
+				if e["type"] == "dropped" and drop_t < 0.0:
+					drop_t = t
+			if drop_t >= 0.0 and fake_t >= 0.0:
+				break
+			if b.phase == GameState.Phase.RESULT:
+				break
+		if drop_t >= 0.0:
+			total += 1
+			if fake_t >= 0.0 and fake_t < drop_t:
+				before += 1
+	_check(total > 0 and before >= total * 3 / 4, "蜃気楼(ボットの鬼): ニセはたいてい本物より先に出る(%d/%d)" % [before, total])
+
+
 ## 海辺の砂のお城: 抱えて走ると小さくなり、転ぶと崩れてもっと小さくなる。小さいほど少し速い
 func _test_castle() -> void:
 	var s := GameState.new()
@@ -1601,6 +1674,7 @@ func _test_blackout() -> void:
 	_test_events()
 	_test_prankster()
 	_test_mirage()
+	_test_mirage_early_drop()
 	_test_castle()
 	# 停電するラウンドでは、ラウンドの途中でとつぜん停電する。拾って追いかけっこになったら電気がつく
 	var s := GameState.new()

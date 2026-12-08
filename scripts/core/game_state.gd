@@ -178,6 +178,8 @@ var next_stage := ""
 var mirage_on := false
 var mirage_true: Array = []
 var _mirage_plan: Array = []
+## ニセの場所の数(本物が先に落ちたときに、残りを出し直すため)
+var _mirage_spots := 0
 var mirage_fakes_shown: Array = []
 var _mirage_end_angle := INF
 var mirage_done := false
@@ -697,6 +699,7 @@ func _begin_round(seat_ids: Array, oni: int) -> void:
 	mirage_on = false
 	mirage_true = []
 	_mirage_plan = []
+	_mirage_spots = 0
 	mirage_fakes_shown = []
 	_mirage_end_angle = INF
 	mirage_done = false
@@ -1939,22 +1942,23 @@ func _start_mirage() -> void:
 	# ニセの場所: 本物が落とされる予定の席とは別の席。鬼がそこを通りすぎた瞬間に現れる(蜃気楼が終わる前のどこか)
 	var team := others.size() - mirage_true.size()
 	var spots := GameConfig.MIRAGE_FAKE_SPOTS_BIG if team >= GameConfig.MIRAGE_TWO_SPOTS_MIN else GameConfig.MIRAGE_FAKE_SPOTS
-	var seats := []
+	# ニセは本物より先に出す(あとから出ると、先に落ちた方が本物だとすぐわかる)。
+	# ボットの鬼は落とす角度が決まっているので、その手前で通る席から選ぶ。手前に席がなければ、落としたすぐあと(_mirage_after_real_drop)
+	var limit := fake_until
+	if drop_angle != INF:
+		limit = minf(limit, drop_angle - 0.05)
+	var cands := []
 	for i in _occupied_seats():
-		if i != drop_target_seat:
-			seats.append(i)
-	seats.shuffle()
-	_mirage_plan = []
-	for k in mini(spots, seats.size()):
-		var seat: int = seats[k]
-		var ang := seat_angle(seat)
+		if i == drop_target_seat:
+			continue
+		var ang := seat_angle(i)
 		while ang <= oni_angle + 0.05:
 			ang += TAU
-		if ang >= fake_until:
-			ang -= TAU
-		if ang <= oni_angle:
-			continue
-		_mirage_plan.append({"seat": seat, "angle": ang})
+		if ang < limit:
+			cands.append({"seat": i, "angle": ang})
+	cands.shuffle()
+	_mirage_plan = cands.slice(0, mini(spots, cands.size()))
+	_mirage_spots = spots
 	event_log.append({"round": round_index, "kind": "mirage"})
 	events.append({"type": "event", "kind": "mirage"})
 
@@ -1969,21 +1973,34 @@ func _tick_mirage() -> void:
 		# 追いかけっこ: ラウンドの最後まで続ける設定なら、そのまま(ニセも見えたまま)
 		if not GameConfig.MIRAGE_UNTIL_ROUND_END:
 			_end_mirage()
+			return
+		# まだ出ていないニセは、いま出す(チームには本物の音が聞こえていないので、何もないところから走り出したように見えないように)
+		for p in _mirage_plan:
+			_show_mirage_fake(int(p["seat"]))
+		_mirage_plan = []
 		return
 	for p in _mirage_plan.duplicate():
 		if oni_angle >= float(p["angle"]):
 			_mirage_plan.erase(p)
-			var seat: int = p["seat"]
-			# (人の鬼が、もうその席に本当に落としていたら、ニセは出さない)
-			if handkerchief_on_floor and seat == drop_target_seat:
-				continue
-			mirage_fakes_shown.append(seat)
-			(mirage_replay["fakes"] as Array).append({"seat": seat, "angle": oni_angle})
-			# 蜃気楼チームには、本物を落としたときとまったく同じ音と見え方(本物が見える人には何も起きない)
-			events.append({"type": "mirage_fake", "seat": seat, "pos": _ring_point(seat_angle(seat), GameConfig.DROP_RADIUS),
-					"weight": item_weight(), "not_for": mirage_true + [oni_id]})
+			_show_mirage_fake(int(p["seat"]))
 	if oni_angle >= _mirage_end_angle:
 		_end_mirage()
+
+
+func _show_mirage_fake(seat: int) -> void:
+	# (人の鬼が、もうその席に本当に落としていたら、ニセは出さない)
+	if handkerchief_on_floor and seat == drop_target_seat:
+		return
+	if seat in mirage_fakes_shown:
+		return
+	mirage_fakes_shown.append(seat)
+	(mirage_replay["fakes"] as Array).append({"seat": seat, "angle": oni_angle})
+	if not oni_is_player and not scripted and phase == Phase.WALKING:
+		# ボットの鬼は、ニセの場所でも本当に落とすときと同じように立ち止まる(チームには、そこで落としたように見える)
+		oni_pause_left = GameConfig.ONI_PAUSE_TIME
+	# 蜃気楼チームには、本物を落としたときとまったく同じ音と見え方(本物が見える人には何も起きない)
+	events.append({"type": "mirage_fake", "seat": seat, "pos": _ring_point(seat_angle(seat), GameConfig.DROP_RADIUS),
+			"weight": item_weight(), "not_for": mirage_true + [oni_id]})
 
 
 func _end_mirage() -> void:
@@ -1995,6 +2012,33 @@ func _end_mirage() -> void:
 		if a:
 			mirage_fake_people.append(a.id)
 	events.append({"type": "mirage_end"})
+
+
+## 本物が先に落ちたとき: まだ出ていないニセを、落とした席のすぐ次から通る席に出し直す(鬼がいるところで鳴るように)
+func _mirage_after_real_drop() -> void:
+	var left := _mirage_spots - mirage_fakes_shown.size()
+	if left <= 0:
+		_mirage_plan = []
+		return
+	_mirage_plan = []
+	var step := TAU / seat_count
+	for k in range(1, seat_count):
+		if _mirage_plan.size() >= left:
+			break
+		var ang := drop_angle + step * k
+		var seat := _seat_at_angle(ang)
+		if seat == drop_target_seat or seat in mirage_fakes_shown or get_actor_at_seat(seat) == null:
+			continue
+		_mirage_plan.append({"seat": seat, "angle": ang - 0.001})
+
+
+## 蜃気楼チーム(鬼と本物が見える人のほか、全員)
+func mirage_team() -> Array:
+	var out := []
+	for a in actors:
+		if a.id != oni_id and not (a.id in mirage_true):
+			out.append(a.id)
+	return out
 
 
 ## 蜃気楼の間、この人には本物が見えるか(鬼と、本物が見える人。蜃気楼でなければ全員)
@@ -2627,12 +2671,18 @@ func _drop() -> void:
 	phase = Phase.DROPPED
 	handkerchief_on_floor = true
 	handkerchief_position = _ring_point(drop_angle, GameConfig.DROP_RADIUS)
-	events.append({
+	var drop_ev := {
 		"type": "dropped",
 		"seat": drop_target_seat,
 		"pos": handkerchief_position,
 		"weight": item_weight(),
-	})
+	}
+	if mirage_on and not mirage_done:
+		# 蜃気楼チームには本物の落ちる音を聞かせない(チームごとに「落ちた音」は1回だけ: 本物が見える人は本物、チームはニセ)
+		_mirage_after_real_drop()
+		if not mirage_fakes_shown.is_empty() or not _mirage_plan.is_empty():
+			drop_ev["not_for"] = mirage_team()
+	events.append(drop_ev)
 	# 振り向いたまま待っていた人の後ろに落とした場合は、その場で見つかる
 	var target := get_actor_at_seat(drop_target_seat)
 	if target:
