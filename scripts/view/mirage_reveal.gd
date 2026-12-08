@@ -13,7 +13,7 @@ extends CanvasLayer
 ##   2. そのチームの人が蜃気楼の間に送った言葉を、紙ひこうきで再現。届いた人の頭の上に出す(同じ言葉は「落ちてる!×3」とまとめる)
 ##   3. 右のニセがゆらゆら消えて「ニセモノ!」
 ##   4. 左の本物に「本物!」。蜃気楼の間に落とさなかったときは、左には何も出ず、最後に画面の真ん中に大きく「本当は落としていなかった!」
-##   5. その後に起きたこと(ニセを信じて振り向いた人の「お手つき!」、本物に気づかなかった人の「気づかなかった…」)を、そのパネルの中で
+##   5. その後に起きたこと(ニセを信じて振り向いた人の「お手つき!」。その人のお手つきで蜃気楼が晴れたなら「〇〇 がお手つき!蜃気楼が晴れた」、本物に気づかなかった人の「気づかなかった…」)を、そのパネルの中で
 ## 終わったら止まって「次へ ▶」を待つ。「スキップ ▶▶」でとばす(どちらも自分の画面だけ)。ボタンは右下(パネルにはかからない)。
 ## 終わったら finished
 
@@ -502,7 +502,23 @@ func _show_after() -> void:
 		if id in _state.round_otetsuki:
 			if _view:
 				_view.set_prank_look(id, true)
-			_add_text(_panels[1], _view.actor_head_point(id) + Vector3(0, 0.3, 0) if _view else Vector3.ZERO, tr("お手つき!"), Color("C2412F"), 28)
+			var cleared: Dictionary = _state.mirage_replay.get("cleared", {})
+			var word := tr("お手つき!")
+			if int(cleared.get("actor", -1)) == id:
+				# この人のお手つきで蜃気楼が晴れた
+				var who := str(cleared.get("name", ""))
+				var a := _state.get_actor(id)
+				if a:
+					who = a.display_name
+				if id == _state.local_player_id:
+					who = tr("あなた")
+				word = tr("%s がお手つき!\n蜃気楼が晴れた") % who
+				# (真ん中の「本当は落としていなかった!」が重ならないように、ここで引っこめる)
+				if _center_box.visible:
+					var tw := _center_box.create_tween()
+					tw.tween_property(_center_box, "modulate:a", 0.0, 0.3)
+					tw.tween_callback(_center_box.hide)
+			_add_text(_panels[1], _view.actor_head_point(id) + Vector3(0, 0.3, 0) if _view else Vector3.ZERO, word, Color("C2412F"), 28)
 			played = true
 	var res: Dictionary = _state.result
 	if _real_seat >= 0 and _real_seat < _state.round_lineup.size():

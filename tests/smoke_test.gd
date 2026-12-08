@@ -1553,7 +1553,7 @@ func _test_mirage() -> void:
 				s.pick_up(tg.id)
 				s.take_events()
 				saw_chase = s.phase == GameState.Phase.CHASE
-		if s.mirage_done or not (seat in s.mirage_fakes_shown) or s.mirage_sees_real(team):
+		if s.mirage_cleared_by < 0 and (s.mirage_done or not (seat in s.mirage_fakes_shown) or s.mirage_sees_real(team)):
 			stayed = false
 	if GameConfig.MIRAGE_UNTIL_ROUND_END:
 		_check(stayed and saw_chase, "蜃気楼: 1周しても・追いかけっこの間も終わらず、ニセは見えたまま")
@@ -1572,6 +1572,8 @@ func _test_mirage_early_drop() -> void:
 	s.event_round = s.round_index
 	s.restart_round()
 	s.take_events()
+	var start_angle := s.oni_angle
+	var earliest := start_angle + GameConfig.MIRAGE_FAKE_AFTER_LAPS * TAU
 	var oni := s.get_actor(s.oni_id)
 	var target_angle := s.next_seat_crossing
 	while s.oni_angle < target_angle - 0.01:
@@ -1590,7 +1592,7 @@ func _test_mirage_early_drop() -> void:
 	var step := TAU / s.seat_count
 	var fake_ev := {}
 	var fake_angle := 0.0
-	for k in 400:
+	for k in 4000:
 		s.tick(STEP)
 		for e in s.take_events():
 			if e["type"] == "mirage_fake" and fake_ev.is_empty():
@@ -1598,10 +1600,12 @@ func _test_mirage_early_drop() -> void:
 				fake_angle = s.oni_angle
 		if not fake_ev.is_empty() or s.phase != GameState.Phase.DROPPED:
 			break
-	_check(not fake_ev.is_empty() and fake_angle - s.drop_angle <= step * 2.0 + 0.01 and int(fake_ev["seat"]) != s.drop_target_seat,
-			"蜃気楼: 本物を先に落としたら、ニセはそのすぐ次の席で出る(1周も待たない)")
+	_check(not fake_ev.is_empty() and fake_angle >= earliest - 0.01 and fake_angle - maxf(s.drop_angle, earliest) <= step * 2.0 + 0.01 \
+			and int(fake_ev["seat"]) != s.drop_target_seat,
+			"蜃気楼: 本物を先に落としても、ニセは半周たってから。そのあとすぐの席で出る")
 	# ボットの鬼: ニセは本物を落とす前に出る(前に席があれば)
-	var before := 0
+	# ボットの鬼: ニセは必ず半周以上歩いてから。本物が先なら、そのすぐあと
+	var ok := 0
 	var total := 0
 	for seed in range(60, 80):
 		var b := GameState.new()
@@ -1612,26 +1616,57 @@ func _test_mirage_early_drop() -> void:
 		b.restart_round()
 		if b.oni_is_player:
 			continue
-		var fake_t := -1.0
-		var drop_t := -1.0
-		var t := 0.0
+		var b_earliest := b.oni_angle + GameConfig.MIRAGE_FAKE_AFTER_LAPS * TAU
+		var fake_a := -1.0
 		for k in 6000:
 			b.tick(STEP)
-			t += STEP
 			for e in b.take_events():
-				if e["type"] == "mirage_fake" and fake_t < 0.0:
-					fake_t = t
-				if e["type"] == "dropped" and drop_t < 0.0:
-					drop_t = t
-			if drop_t >= 0.0 and fake_t >= 0.0:
+				if e["type"] == "mirage_fake" and fake_a < 0.0:
+					fake_a = b.oni_angle
+			if fake_a >= 0.0 or b.phase != GameState.Phase.WALKING and b.phase != GameState.Phase.DROPPED:
 				break
-			if b.phase == GameState.Phase.RESULT:
-				break
-		if drop_t >= 0.0:
+		if fake_a >= 0.0:
 			total += 1
-			if fake_t >= 0.0 and fake_t < drop_t:
-				before += 1
-	_check(total > 0 and before >= total * 3 / 4, "蜃気楼(ボットの鬼): ニセはたいてい本物より先に出る(%d/%d)" % [before, total])
+			if fake_a >= b_earliest - 0.01:
+				ok += 1
+	_check(total > 0 and ok == total, "蜃気楼(ボットの鬼): ニセはいつも鬼が半周以上歩いてから(%d/%d)" % [ok, total])
+
+
+## ニセの席の人がニセを信じて振り向き、お手つき → 蜃気楼が晴れる(全員に本物、ふつうのラウンドへ)
+func _test_mirage_clear() -> void:
+	var s := GameState.new()
+	s.stage = "beach"
+	s.start_match(47)
+	s.event_kind = "mirage"
+	s.event_round = s.round_index
+	s.restart_round()
+	s.take_events()
+	var fake_seat := -1
+	for k in 6000:
+		s.tick(STEP)
+		s.take_events()
+		if not s.mirage_fakes_shown.is_empty():
+			fake_seat = int(s.mirage_fakes_shown[0])
+			break
+		if s.phase == GameState.Phase.RESULT or s.mirage_done:
+			break
+	var victim := s.get_actor_at_seat(fake_seat) if fake_seat >= 0 else null
+	if victim == null or s.mirage_sees_real(victim.id) or s.has_handkerchief_behind(victim) or s.phase == GameState.Phase.CHASE:
+		_check(fake_seat >= 0, "蜃気楼が晴れる: ニセが出る")
+		return
+	s.set_looking_back(victim.id, true)
+	var ev := s.take_events()
+	_check(_has(ev, "otetsuki") and _has(ev, "mirage_clear"), "蜃気楼: ニセの席の人がお手つきすると「蜃気楼が晴れた!」")
+	var team := -1
+	for a in s.actors:
+		if a.role == GameState.Role.SEATED and a.id != s.oni_id and not (a.id in s.mirage_true):
+			team = a.id
+	_check(s.mirage_done and s.mirage_cleared_by == victim.id and (team < 0 or s.mirage_sees_real(team)),
+			"蜃気楼: 晴れたら全員に本物が見える(ボットもふつうの見え方)")
+	_check(s.phase != GameState.Phase.RESULT, "蜃気楼: 晴れたあとも、ふつうのラウンドとして続く")
+	_check(int((s.mirage_replay.get("cleared", {}) as Dictionary).get("actor", -1)) == victim.id, "蜃気楼: ネタばらしに、だれのお手つきで晴れたかを残す")
+	var snap := s.snapshot(team) if team >= 0 else {}
+	_check(team < 0 or (snap["mirage_real"] and (snap["mirage_fakes"] as Array).is_empty()), "蜃気楼: 晴れたらゲストにもニセは届かない")
 
 
 ## 海辺の砂のお城: 抱えて走ると小さくなり、転ぶと崩れてもっと小さくなる。小さいほど少し速い
@@ -1675,6 +1710,7 @@ func _test_blackout() -> void:
 	_test_prankster()
 	_test_mirage()
 	_test_mirage_early_drop()
+	_test_mirage_clear()
 	_test_castle()
 	# 停電するラウンドでは、ラウンドの途中でとつぜん停電する。拾って追いかけっこになったら電気がつく
 	var s := GameState.new()

@@ -954,7 +954,7 @@ func set_members(list: Array) -> void:
 # --- テストメニュー(隠し。GameConfig.TEST_MENU_ENABLED のときだけ) ---
 const TEST_EVENTS := ["blackout", "amanojaku", "prankster", "mirage", "none"]
 const TEST_ROLES := ["", "oni", "minion", "normal"]
-const TEST_MIRAGE := ["", "real", "fake"]
+const TEST_MIRAGE := ["", "real", "fake", "fakeseat"]
 
 
 ## ⚙のバージョンの表示を、続けて TEST_MENU_TAPS 回タップしたら開く
@@ -1001,6 +1001,8 @@ static func test_mirage_name(k: String) -> String:
 			return "本物が見える人"
 		"fake":
 			return "蜃気楼チーム"
+		"fakeseat":
+			return "ニセの落とし物の席の人"
 	return "おまかせ"
 
 

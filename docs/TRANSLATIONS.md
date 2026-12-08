@@ -17,7 +17,7 @@
 
 訳さないもの: 人の名前の例(あおい)、書道の字の飾り(友・夢・花)、絵文字。
 
-## 一覧(672)
+## 一覧(675)
 
 | キー(日本語の元の文) | 英語 |
 |---|---|
@@ -452,6 +452,9 @@
 | 言葉が勝手に書き換えられるかも… | Your words might get swapped... |
 | 蜃気楼! | Mirage! |
 | 見えているものが、本物とはかぎらない… | What you see may not be real... |
+| 蜃気楼が晴れた! | The mirage cleared! |
+| %s がお手つき!<br>蜃気楼が晴れた | %s fell for it!<br>The mirage cleared |
+| ニセの落とし物の席の人 | Seat with the fake item |
 | いたずらっ子が、あなたの『%s』を『%s』に書き換えたよ!(%sに届いた) | The prankster changed your "%s" to "%s"! (sent to %s) |
 | にしし | Hee hee |
 | → %sに届いた | → reached %s |

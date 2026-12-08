@@ -180,6 +180,10 @@ var mirage_true: Array = []
 var _mirage_plan: Array = []
 ## ニセの場所の数(本物が先に落ちたときに、残りを出し直すため)
 var _mirage_spots := 0
+## ニセが現れてよいいちばん早い角度(蜃気楼が始まってから MIRAGE_FAKE_AFTER_LAPS 周)
+var _mirage_fake_earliest := 0.0
+## ニセを信じてお手つきした人(蜃気楼が晴れた。-1 = 晴れていない)
+var mirage_cleared_by := -1
 var mirage_fakes_shown: Array = []
 var _mirage_end_angle := INF
 var mirage_done := false
@@ -700,6 +704,7 @@ func _begin_round(seat_ids: Array, oni: int) -> void:
 	mirage_true = []
 	_mirage_plan = []
 	_mirage_spots = 0
+	mirage_cleared_by = -1
 	mirage_fakes_shown = []
 	_mirage_end_angle = INF
 	mirage_done = false
@@ -901,8 +906,13 @@ func set_looking_back(actor_id: int, value: bool) -> void:
 			# 蜃気楼を信じた言葉で振り向いた
 			if st.get("mirage", false):
 				_stat(actor_id, "mirage_fooled")
+		# ニセの席の人がニセを信じて振り向いてお手つき: 蜃気楼が晴れる
+		var clears := mirage_on and not mirage_done and a.seat_index in mirage_fakes_shown and not mirage_sees_real(actor_id)
+		var clear_seat := a.seat_index
 		# 1回でもお手つきしたら、輪から抜けて真ん中で体育座り(このラウンドは0点)
 		_go_out(a)
+		if clears and not mirage_done:
+			_clear_mirage(actor_id, clear_seat)
 
 
 ## お手つきした人が輪から抜ける。席は空いたまま残り、次のラウンドで戻る。
@@ -1918,9 +1928,11 @@ func _start_mirage() -> void:
 	mirage_on = true
 	mirage_done = false
 	# ニセが現れるのは MIRAGE_LAPS 周のあいだ。蜃気楼そのものは(設定しだいで)ラウンドの最後まで
-	var fake_until := oni_angle + GameConfig.MIRAGE_LAPS * TAU
-	_mirage_end_angle = INF if GameConfig.MIRAGE_UNTIL_ROUND_END else fake_until
-	mirage_replay = {"start": oni_angle, "end": fake_until, "fakes": [], "real": {}, "stamps": []}
+	# ニセが現れるのは、鬼が MIRAGE_FAKE_AFTER_LAPS 周以上歩いてから、さらに MIRAGE_FAKE_WINDOW_LAPS 周のあいだ
+	_mirage_fake_earliest = oni_angle + GameConfig.MIRAGE_FAKE_AFTER_LAPS * TAU
+	var fake_until := _mirage_fake_earliest + GameConfig.MIRAGE_FAKE_WINDOW_LAPS * TAU
+	_mirage_end_angle = INF if GameConfig.MIRAGE_UNTIL_ROUND_END else maxf(oni_angle + GameConfig.MIRAGE_LAPS * TAU, fake_until)
+	mirage_replay = {"start": oni_angle, "end": fake_until, "fakes": [], "real": {}, "stamps": [], "cleared": {}}
 	# 本物が見える人(鬼以外からランダム)
 	var others := []
 	for a in actors:
@@ -1933,7 +1945,7 @@ func _start_mirage() -> void:
 		# テスト: 自分を「本物が見える人」/「蜃気楼チーム」にする
 		if test_mirage == "real" and not (_test_me in mirage_true):
 			mirage_true[0] = _test_me
-		elif test_mirage == "fake" and _test_me in mirage_true:
+		elif (test_mirage == "fake" or test_mirage == "fakeseat") and _test_me in mirage_true:
 			var rest := others.filter(func(x): return not (x in mirage_true))
 			if rest.is_empty():
 				mirage_true.erase(_test_me)
@@ -1952,11 +1964,28 @@ func _start_mirage() -> void:
 		if i == drop_target_seat:
 			continue
 		var ang := seat_angle(i)
-		while ang <= oni_angle + 0.05:
+		while ang < _mirage_fake_earliest:
 			ang += TAU
 		if ang < limit:
 			cands.append({"seat": i, "angle": ang})
 	cands.shuffle()
+	if test_mode and test_mirage == "fakeseat" and _test_me >= 0:
+		# テスト: 自分の席にニセを出す(本物は自分には落とさない)
+		var me := get_actor(_test_me)
+		if me and me.seat_index >= 0:
+			if drop_target_seat == me.seat_index and not oni_is_player:
+				var others_seats := _occupied_seats().filter(func(x): return x != me.seat_index)
+				if not others_seats.is_empty():
+					drop_target_seat = others_seats[rng.randi_range(0, others_seats.size() - 1)]
+					var ta := seat_angle(drop_target_seat)
+					drop_angle = ta + ceilf((drop_angle - 0.001 - ta) / TAU) * TAU
+			var mine := seat_angle(me.seat_index)
+			while mine < _mirage_fake_earliest:
+				mine += TAU
+			cands = [{"seat": me.seat_index, "angle": mine}]
+			if drop_angle != INF and drop_angle <= mine + 0.05:
+				# 本物はニセのあと(自分がニセを見て振り向けるように)
+				drop_angle += TAU
 	_mirage_plan = cands.slice(0, mini(spots, cands.size()))
 	_mirage_spots = spots
 	event_log.append({"round": round_index, "kind": "mirage"})
@@ -2003,6 +2032,16 @@ func _show_mirage_fake(seat: int) -> void:
 			"weight": item_weight(), "not_for": mirage_true + [oni_id]})
 
 
+## 蜃気楼が晴れる(ニセを信じたお手つき)。ここからはふつうのラウンド: 全員に本物が見える
+func _clear_mirage(actor_id: int, seat: int) -> void:
+	mirage_cleared_by = actor_id
+	_mirage_plan = []
+	if not mirage_replay.is_empty():
+		mirage_replay["cleared"] = {"actor": actor_id, "seat": seat, "angle": oni_angle, "name": _name_of(actor_id)}
+	_end_mirage()
+	events.append({"type": "mirage_clear", "actor": actor_id})
+
+
 func _end_mirage() -> void:
 	mirage_done = true
 	mirage_true_shown = mirage_true.duplicate()
@@ -2022,7 +2061,9 @@ func _mirage_after_real_drop() -> void:
 		return
 	_mirage_plan = []
 	var step := TAU / seat_count
-	for k in range(1, seat_count):
+	# (半周たつ前に本物が落ちたら、半周たってから。どちらにしても本物を落とした席より先)
+	var k0 := maxi(1, ceili((_mirage_fake_earliest - drop_angle) / step - 0.001))
+	for k in range(k0, k0 + seat_count):
 		if _mirage_plan.size() >= left:
 			break
 		var ang := drop_angle + step * k
@@ -2689,7 +2730,8 @@ func _drop() -> void:
 		_stat(target.id, "dropped_on")
 		round_dropped_on = target.id
 		round_drop_t = _round_time
-		if mirage_on and not mirage_done and not mirage_replay.is_empty():
+		# (晴れたあとに落としたときも、ネタばらしの左のパネルに本物の場所を出す)
+		if mirage_on and (not mirage_done or mirage_cleared_by >= 0) and not mirage_replay.is_empty():
 			mirage_replay["real"] = {"seat": drop_target_seat, "angle": oni_angle}
 	_drop_in_blackout = blackout
 	_drop_mona = is_night() and item_index() == Items.NIGHT_MONA_LISA

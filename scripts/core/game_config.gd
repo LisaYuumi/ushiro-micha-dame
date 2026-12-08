@@ -545,10 +545,17 @@ const MIRAGE_TWO_SPOTS_MIN := 6
 ## 追いかけっこの間もニセは見えたまま。投票・ネタばらしのときにふつうの見え方にもどる。
 ## false = 鬼が MIRAGE_LAPS 周したところで終わる(途中でニセが消えて、本物が見えるようになる)
 const MIRAGE_UNTIL_ROUND_END := true
-## 鬼が何周するまで: ニセが現れるのはこの間のどこか。MIRAGE_UNTIL_ROUND_END が false なら、蜃気楼もここで終わる
-const MIRAGE_LAPS := 1.0
+## ニセが現れるのは、蜃気楼が始まってから鬼がこの周回数(0.5 = 半周)以上歩いたあと。それまでは蜃気楼チームにもニセは見えない
+## (早く出すと、それを信じた人のお手つきで「見えているのにお手つき?」とすぐバレるため)
+const MIRAGE_FAKE_AFTER_LAPS := 0.5
+## ニセが現れる範囲: MIRAGE_FAKE_AFTER_LAPS から、さらにこの周回数のあいだのどこか(鬼がその席のうしろを通りすぎた瞬間)
+const MIRAGE_FAKE_WINDOW_LAPS := 0.5
+## MIRAGE_UNTIL_ROUND_END が false のとき、蜃気楼が終わるまでの周回数
+const MIRAGE_LAPS := 1.5
+## ニセの席の人がニセを信じて振り向き、お手つきになったら蜃気楼が晴れる。そのときの画面のふちのゆらゆら(秒)
+const MIRAGE_CLEAR_SHIMMER := 1.0
 ## 終わったときに、ニセがすっと薄くなる秒数/始まったときに画面のふちがゆらゆらする秒数
-const MIRAGE_FADE := 0.7
+const MIRAGE_FADE := 1.0
 const MIRAGE_SHIMMER := 1.0
 ## 先生の見回り: 鬼が何周するあいだ見回るか(0.5 = 半周)。この間は、鬼のほかはだれも言葉を送れない
 const TEACHER_PATROL_LAPS := 0.5

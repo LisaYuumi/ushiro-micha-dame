@@ -3368,7 +3368,12 @@ func _update_mirage(state: GameState, delta: float) -> void:
 		_mirage_fade -= delta
 		var a := clampf(_mirage_fade / GameConfig.MIRAGE_FADE, 0.0, 1.0)
 		for seat in _mirage_nodes:
-			_set_transparency(_mirage_nodes[seat] as Node3D, 1.0 - a)
+			var n := _mirage_nodes[seat] as Node3D
+			_set_transparency(n, 1.0 - a)
+			# ゆらゆらしながら消える(かげろうのように左右にゆれる)
+			var base: Vector3 = Vector3(sin(state.seat_angle(seat)), 0.0, cos(state.seat_angle(seat))) * GameConfig.DROP_RADIUS
+			n.position = base + Vector3(sin(_clock * 9.0 + float(seat)) * 0.08 * (1.0 - a + 0.3), 0.0, cos(_clock * 7.0 + float(seat)) * 0.05)
+			n.rotation.z = sin(_clock * 8.0 + float(seat)) * 0.12
 		if _mirage_fade <= 0.0:
 			for seat in _mirage_nodes:
 				(_mirage_nodes[seat] as Node3D).queue_free()

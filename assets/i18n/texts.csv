@@ -582,6 +582,12 @@ When the oni passes behind you, listen closely!"
 言葉が勝手に書き換えられるかも…,言葉が勝手に書き換えられるかも…,Your words might get swapped...
 蜃気楼!,蜃気楼!,Mirage!
 見えているものが、本物とはかぎらない…,見えているものが、本物とはかぎらない…,What you see may not be real...
+蜃気楼が晴れた!,蜃気楼が晴れた!,The mirage cleared!
+"%s がお手つき!
+蜃気楼が晴れた","%s がお手つき!
+蜃気楼が晴れた","%s fell for it!
+The mirage cleared"
+ニセの落とし物の席の人,ニセの落とし物の席の人,Seat with the fake item
 いたずらっ子が、あなたの『%s』を『%s』に書き換えたよ!(%sに届いた),いたずらっ子が、あなたの『%s』を『%s』に書き換えたよ!(%sに届いた),"The prankster changed your ""%s"" to ""%s""! (sent to %s)"
 にしし,にしし,Hee hee
 → %sに届いた,→ %sに届いた,→ reached %s

@@ -547,7 +547,7 @@ static func parse_test_query(q: Dictionary) -> Dictionary:
 		cfg["players"] = clampi(int(q["players"]), GameConfig.PLAYER_COUNT_MIN, GameConfig.PLAYER_COUNT_MAX)
 	if q.has("mirage"):
 		var mv := str(q["mirage"]).to_lower()
-		if not (mv in ["real", "fake"]):
+		if not (mv in ["real", "fake", "fakeseat"]):
 			return {}
 		cfg["mirage"] = mv
 	return cfg
@@ -1990,6 +1990,16 @@ func _show_event(e: Dictionary) -> void:
 				"mirage":
 					hud.show_event(tr("蜃気楼!"), tr("見えているものが、本物とはかぎらない…"), Color(0.2, 0.6, 0.85))
 					hud.mirage_shimmer(GameConfig.MIRAGE_SHIMMER)
+		"mirage_clear":
+			# ニセを信じたお手つきで、蜃気楼が晴れた(ここからはふつうのラウンド)
+			var show_clear := func() -> void:
+				hud.show_event(tr("蜃気楼が晴れた!"), "", Color(0.2, 0.6, 0.85))
+				hud.mirage_shimmer(GameConfig.MIRAGE_CLEAR_SHIMMER)
+			if e["actor"] == me:
+				# お手つきした本人は「ガーン!」→「真ん中でお休み」を見てから(大きなお知らせを重ねない)
+				get_tree().create_timer(3.3).timeout.connect(show_clear)
+			else:
+				show_clear.call()
 		"last_lap":
 			# 鬼が最後の1周に入った合図
 			audio.play("lap", -4.0)
