@@ -2,7 +2,7 @@ class_name PrankReveal
 extends CanvasLayer
 ## いたずらっ子のネタばらし: その時の場面を再現する「回想シーン」(いたずらっ子のラウンドで、書き換えが1つ以上あったときだけ)。
 ## 投票の結果の画面を「次へ」で閉じたあと(矢印・「+1」「手下!」などは消してから)、順位の一覧の前に。書き換え1件ずつ(全部・最大3件)。
-## - 画面全体をセピア色(投票前の「さっきの場面を思い出してみよう」と同じ)。上に「いたずらっ子は何を書きかえた?!」と「1 / 3」だけ
+## - 画面全体をセピア色(投票前の「さっきの場面を思い出してみよう」と同じ)。見出し「いたずらっ子は何を書きかえた?!」は、まず中央にカードで大きく出してから左上へ(HeadingCard。「1 / 3」はカードの右はし)。おさまってから再現を始める
 ## - カメラは投票の画面のまま(輪の全体が見える上からの視点で固定。1件ごとに寄ったりしない)。0.5秒でセピア色に変わる。
 ##   全員その時の席に座り、鬼はその時の場所に立つ(届いた人のすぐうしろにいたら、吹き出しが鬼の頭の上に見えないように少し先へずらす)
 ## - 全員の名札(自分は「(あなた)」つき。画面のはしやボタンの下にかくれないように)と、
@@ -29,8 +29,7 @@ var _done := false
 var _waiting_next := false
 
 var _sepia_layer: CanvasLayer
-var _title: Label
-var _count: Label
+var _card: HeadingCard
 var _skip: Button
 var _next: Button
 var _wait: Label
@@ -96,15 +95,11 @@ func setup(state: GameState, view: WorldView, _hud: Hud) -> void:
 	_sepia_tw = create_tween()
 	_sepia_tw.tween_method(func(v: float) -> void: Toon.set_bg_sepia(v), 0.0, 1.0, GameConfig.PRANK_REVEAL_ENTER_TIME)
 	var vp := _vp()
-	# 見出しは画面の左上(スタンプの場所をふさがないように)。「1 / 3」はそのすぐ下
-	_title = _big_label(tr("いたずらっ子は何を書きかえた?!"), 34, Color("C2412F"))
-	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_title.position = Vector2(UiStyle.SAFE, 8)
-	add_child(_title)
-	_count = _big_label("", 26, GameConfig.COLOR_INK)
-	_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_count.position = Vector2(UiStyle.SAFE, 52)
-	add_child(_count)
+	# 見出しのカード: はじめは画面の中央に大きく出して、左上(スタンプの場所をふさがない見出しの場所)へ。
+	# 「1 / 3」はカードの中の右はし。左上におさまってから1件目の再現を始める
+	_card = HeadingCard.new(tr("いたずらっ子は何を書きかえた?!"), Color("C2412F"))
+	_card.z_index = 5
+	add_child(_card)
 	_imp = PrankImp.new()
 	_imp.size = Vector2(IMP_SIZE, IMP_SIZE)
 	_imp.visible = false
@@ -156,6 +151,7 @@ func setup(state: GameState, view: WorldView, _hud: Hud) -> void:
 		move_child(c, -1)
 		(c as CanvasItem).z_index = 4
 	_next_item()
+	_card.play_intro()
 
 
 func _big_label(text: String, size: int, color: Color) -> Label:
@@ -216,7 +212,7 @@ func _chip(rec: Dictionary, kind: String) -> Dictionary:
 	var p := PanelContainer.new()
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_theme_stylebox_override("panel", st)
-	var l := UiStyle.label("%s:%s" % [HeadOverlay.stamp_who(_state, rec, false), HeadOverlay.stamp_text(_state, sender, kind)],
+	var l := UiStyle.label("%s:%s" % [HeadOverlay.stamp_who(_state, rec, false, false), HeadOverlay.stamp_text(_state, sender, kind)],
 			GameConfig.PRANK_REVEAL_CHIP_FONT, Color.WHITE)
 	l.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
 	p.add_child(l)
@@ -253,7 +249,7 @@ func _next_item() -> void:
 	_t = 0.0
 	_step = 0
 	var it: Dictionary = _items[_idx]
-	_count.text = "%d / %d" % [_idx + 1, _items.size()]
+	_card.set_count("%d / %d" % [_idx + 1, _items.size()])
 	_next.text = tr("次へ ▶")
 	# その時の場面: 全員前を向いて座り、鬼はその時の場所に
 	_set_oni_tag(int(it.get("oni", _state.oni_id)))
@@ -316,6 +312,10 @@ static func _ring_yaw(p: Vector3) -> float:
 
 func _process(delta: float) -> void:
 	if _done or _idx >= _items.size():
+		return
+	if not _card.is_settled():
+		# (見出しのカードが左上におさまるまでは、再現を始めない)
+		_layout()
 		return
 	if not _waiting_next:
 		_t += delta / maxf(GameConfig.PRANK_REVEAL_PACE, 0.1)
@@ -387,7 +387,7 @@ func _run(it: Dictionary, delta: float) -> void:
 		_imp.tool = "crayon"
 		var flipped := str(it["flipped"])
 		var l: Label = _live["label"]
-		l.text = "%s:%s" % [HeadOverlay.stamp_who(_state, it, false), HeadOverlay.stamp_text(_state, sid, flipped)]
+		l.text = "%s:%s" % [HeadOverlay.stamp_who(_state, it, false, false), HeadOverlay.stamp_text(_state, sid, flipped)]
 		l.visible_ratio = 0.0
 		(_live["style"] as StyleBoxFlat).bg_color = HeadOverlay.kind_color(flipped)
 		AudioDirector.sfx("prank_write", -4.0)
@@ -662,7 +662,7 @@ func _hide_all() -> void:
 	if _sepia_tw and _sepia_tw.is_valid():
 		_sepia_tw.kill()
 	_clear_heads()
-	for c in [_title, _count, _skip, _next, _imp, _laugh, _pop_label, _wait]:
+	for c in [_card, _skip, _next, _imp, _laugh, _pop_label, _wait]:
 		(c as CanvasItem).visible = false
 	for id in _tags:
 		(_tags[id] as Control).visible = false

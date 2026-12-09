@@ -1,7 +1,7 @@
 class_name BubbleLayout
 extends RefCounted
 ## スタンプ(吹き出し)の置き場所を決める、ただ1つの決め方(stack_above)。
-## プレイ中・投票の画面・投票前の振り返り・いたずらっ子のネタばらし・蜃気楼のネタばらしの全部が、これを使う。
+## プレイ中・投票の画面・投票前の振り返り・いたずらっ子のネタばらし・表彰台の順位の札・記念写真の称号の札の全部が、これを使う。
 ## 【変えてはいけないルール】(docs/AI_BRIEF.md「変えてはいけないルール」)
 ##  - スタンプは、必ず受け取った人の頭のすぐ上(横のまん中は頭の真上)
 ##  - 見出し・ボタン・ほかの人・鬼をよけるために、横にずらさない(横に動くのは、画面のはしで切れるときだけ)
@@ -15,8 +15,13 @@ extends RefCounted
 ## area: 画面の中で置いてよい範囲(はしで切れないように、横だけ寄せる。上のはしからははみ出さない)
 ## lift_obstacles: 重なったら上へ持ち上げる相手(▼など。横にはよけない)
 ## locked: id -> 持ち上げた高さ(px)。前に決めた高さをそのまま使う(動かさないため)。先に置く
+## max_lift: 持ち上げの上限(px。< 0 なら STAMP_MAX_LIFT。表彰台の順位の札・記念写真の称号の札は大きくする)
+## no_overlap: true なら、上のはしまで積んでも重なるとき、重なった相手のすぐ下に置く(札が読めなくならないように。
+##   スタンプには使わない。表彰台・記念写真の札だけ)
 ## 戻り値: id -> Rect2(かたまりの場所)。下のふちが頭の点のすぐ上、横のまん中が頭の真上
-static func stack_above(stacks: Array, area: Rect2, lift_obstacles: Array[Rect2] = [], locked: Dictionary = {}) -> Dictionary:
+static func stack_above(stacks: Array, area: Rect2, lift_obstacles: Array[Rect2] = [], locked: Dictionary = {},
+		max_lift: float = -1.0, no_overlap: bool = false) -> Dictionary:
+	var lift_max := GameConfig.STAMP_MAX_LIFT if max_lift < 0.0 else max_lift
 	var out := {}
 	var placed: Array[Rect2] = lift_obstacles.duplicate()
 	var list := stacks.duplicate()
@@ -42,11 +47,17 @@ static func stack_above(stacks: Array, area: Rect2, lift_obstacles: Array[Rect2]
 				if not hit.has_area():
 					break
 				var dy := r.end.y - (hit.position.y - 2.0)
-				if lifted + dy > GameConfig.STAMP_MAX_LIFT:
+				if lifted + dy > lift_max:
 					break
 				r.position.y -= dy
 				lifted += dy
 		r.position.y = maxf(r.position.y, area.position.y)
+		if no_overlap:
+			for k in 24:
+				var hit2 := _first_hit(r, placed)
+				if not hit2.has_area():
+					break
+				r.position.y = hit2.end.y + 2.0
 		out[e["id"]] = r
 		placed.append(r)
 	return out

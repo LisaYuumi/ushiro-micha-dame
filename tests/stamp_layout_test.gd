@@ -1,6 +1,6 @@
 extends SceneTree
 ## スタンプ(吹き出し)の置き場所の自動テスト(変えてはいけないルール。docs/AI_BRIEF.md「変えてはいけないルール」)。
-## 本物の画面を動かして、遊んでいる間・投票の画面(振り返りもふくむ)・いたずらっ子のネタばらし・蜃気楼のネタばらしで、
+## 本物の画面を動かして、遊んでいる間・投票の画面(振り返りもふくむ)・いたずらっ子のネタばらしで、
 ## どのスタンプも「受け取った人の頭の真上(BubbleLayout.is_above_head)」にあり、鬼の頭の上には1つもないことを毎フレーム確かめる。
 ## 使い方: godot --headless -s res://tests/stamp_layout_test.gd   → 最後に "STAMP LAYOUT PASSED" / "FAIL: ..."
 
@@ -11,7 +11,9 @@ var phase := 0
 var send_t := 0.0
 var fails := 0
 ## 画面ごとに確かめたスタンプの数
-var checked := {"play": 0, "vote": 0, "prank": 0, "mirage": 0}
+var checked := {"play": 0, "vote": 0, "prank": 0}
+## 蜃気楼のネタばらしにはスタンプは出さない(出ていたら失敗)
+var mirage_seen := false
 const SCENES := [
 	{"event": "prankster", "role": "normal", "rounds": 1, "players": 8, "mirage": ""},
 	{"event": "mirage", "role": "normal", "rounds": 1, "players": 8, "mirage": "fake"},
@@ -61,7 +63,7 @@ func _process(delta: float) -> bool:
 				send_t += delta
 				if send_t > 1.5:
 					send_t = 0.0
-					# (蜃気楼: ニセが出たら、ニセの席の人へ送る。ネタばらしの再現VTRで、その人の頭の上に積まれる)
+					# (蜃気楼: ニセが出たら、ニセの席の人へ送る)
 					var sent := false
 					for seat in s.mirage_fakes_shown:
 						var fa := s.get_actor_at_seat(int(seat))
@@ -98,8 +100,12 @@ func _process(delta: float) -> bool:
 		3:
 			var rv: CanvasLayer = main._prank_reveal
 			if rv and is_instance_valid(rv) and rv.has_method("stamp_layout"):
-				var where := "prank" if rv is PrankReveal else "mirage"
-				_check_list(where, rv.stamp_layout(), s.oni_id)
+				if rv is PrankReveal:
+					_check_list("prank", rv.stamp_layout(), s.oni_id)
+				else:
+					mirage_seen = true
+					if not rv.stamp_layout().is_empty():
+						_fail("蜃気楼のネタばらしにスタンプが出ている")
 				if rv is PrankReveal and (rv as PrankReveal)._waiting_next:
 					(rv as PrankReveal).advance()
 				elif rv is MirageReveal and (rv as MirageReveal).waiting_next():
@@ -116,6 +122,8 @@ func _process(delta: float) -> bool:
 
 func _end() -> bool:
 	print("checked stamps: ", checked)
+	if not mirage_seen:
+		_fail("蜃気楼のネタばらしまで進まなかった")
 	for k in checked:
 		if int(checked[k]) == 0:
 			_fail("%s の画面でスタンプを1つも確かめられなかった" % k)

@@ -523,38 +523,25 @@ const PRANK_REVEAL_MAX_CHIPS := 3
 const PRANK_REVEAL_CHIP_FONT := 19
 ## いたずらっ子の回想: 鬼が届いた人のすぐうしろにいたら、これだけ(m)離れるまで歩く輪にそって先へずらす
 const PRANK_REVEAL_ONI_CLEAR := 2.2
-## 蜃気楼のネタばらし(再現VTR): 背景のセピアの強さ(0〜1。キャラの色はそのまま)、鬼が歩く再現の長さ(秒。最短・最長)、
-## 頭の上に積む言葉の上限、紙ひこうきの飛ぶ時間と間隔(秒)
-const MIRAGE_VTR_SEPIA := 0.85
-## 再現VTRの目線のカメラの横の見える幅(度)。ゲーム中(SEAT_CAM_HFOV)より少しせまく、見る先の人が大きく映るように
-const MIRAGE_VTR_EYE_HFOV := 74.0
-const MIRAGE_VTR_WALK_MIN := 3.5
-const MIRAGE_VTR_WALK_MAX := 7.0
-const MIRAGE_VTR_MAX_CHIPS := 4
-const MIRAGE_VTR_PLANE_TIME := 0.9
-const MIRAGE_VTR_PLANE_GAP := 0.75
 const PRANK_REVEAL_FONT := 48
 
 # --- 蜃気楼!(海辺だけ): 本物が見えるのは少しの人だけ。ほかの全員には、同じ場所にニセの落とし物が見える ---
-## 本物が見える人の数(鬼以外が4人以下なら MIRAGE_TRUE_SMALL)
-const MIRAGE_TRUE_VIEWERS := 2
-const MIRAGE_TRUE_SMALL := 1
+## 本物が見える人(真実チーム)の割合。鬼以外のうち、この割合(切り捨て)が真実チーム、残りが蜃気楼チーム
+## (0.5 = 半々。奇数のときは蜃気楼チームが1人多い。7人なら真実3・蜃気楼4)。どちらのチームも1人以上。分け方は試合ごとにランダム
+const MIRAGE_TRUE_RATIO := 0.5
 ## ニセの場所の数(蜃気楼チームが MIRAGE_TWO_SPOTS_MIN 人以上のときは MIRAGE_FAKE_SPOTS_BIG)
 const MIRAGE_FAKE_SPOTS := 1
 const MIRAGE_FAKE_SPOTS_BIG := 1
 const MIRAGE_TWO_SPOTS_MIN := 6
-## 蜃気楼の長さ: true = 始まったらそのラウンドの最後まで(鬼が座る・つかまえる・お手つきでラウンドが終わるまで)。
-## 追いかけっこの間もニセは見えたまま。投票・ネタばらしのときにふつうの見え方にもどる。
-## false = 鬼が MIRAGE_LAPS 周したところで終わる(途中でニセが消えて、本物が見えるようになる)
-const MIRAGE_UNTIL_ROUND_END := true
+## 蜃気楼が晴れるのは: ニセを信じて振り向いてお手つきしたとき/本物で振り向いて追いかけっこが始まったとき。
+## どちらも起きなければ、ラウンドの最後まで蜃気楼のまま(投票・ネタばらしのときにふつうの見え方にもどる)
 ## ニセが現れるのは、蜃気楼が始まってから鬼がこの周回数(0.5 = 半周)以上歩いたあと。それまでは蜃気楼チームにもニセは見えない
 ## (早く出すと、それを信じた人のお手つきで「見えているのにお手つき?」とすぐバレるため)
 const MIRAGE_FAKE_AFTER_LAPS := 0.5
-## ニセが現れる範囲: MIRAGE_FAKE_AFTER_LAPS から、さらにこの周回数のあいだのどこか(鬼がその席のうしろを通りすぎた瞬間)
-const MIRAGE_FAKE_WINDOW_LAPS := 0.5
-## MIRAGE_UNTIL_ROUND_END が false のとき、蜃気楼が終わるまでの周回数
-const MIRAGE_LAPS := 1.5
-## ニセの席の人がニセを信じて振り向き、お手つきになったら蜃気楼が晴れる。そのときの画面のふちのゆらゆら(秒)
+## ニセが現れる範囲: MIRAGE_FAKE_AFTER_LAPS から、さらにこの周回数のあいだのどこか(鬼がその席のうしろを通りすぎた瞬間)。
+## 1.0 = どの席にも出うる(0.5 だと、鬼が歩き出した場所の反対側の半分の席にしか出ず、いつも同じ席に見えた)
+const MIRAGE_FAKE_WINDOW_LAPS := 1.0
+## 蜃気楼が晴れたときの画面のふちのゆらゆら(秒)
 const MIRAGE_CLEAR_SHIMMER := 1.0
 ## 終わったときに、ニセがすっと薄くなる秒数/始まったときに画面のふちがゆらゆらする秒数
 const MIRAGE_FADE := 1.0

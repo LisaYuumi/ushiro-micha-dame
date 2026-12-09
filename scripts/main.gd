@@ -1991,11 +1991,11 @@ func _show_event(e: Dictionary) -> void:
 					hud.show_event(tr("蜃気楼!"), tr("見えているものが、本物とはかぎらない…"), Color(0.2, 0.6, 0.85))
 					hud.mirage_shimmer(GameConfig.MIRAGE_SHIMMER)
 		"mirage_clear":
-			# ニセを信じたお手つきで、蜃気楼が晴れた(ここからはふつうのラウンド)
+			# 蜃気楼が晴れた(ニセを信じたお手つき/本物で追いかけっこが始まった。ここからはふつうのラウンド)
 			var show_clear := func() -> void:
 				hud.show_event(tr("蜃気楼が晴れた!"), "", Color(0.2, 0.6, 0.85))
 				hud.mirage_shimmer(GameConfig.MIRAGE_CLEAR_SHIMMER)
-			if e["actor"] == me:
+			if e["actor"] == me and str(e.get("reason", "otetsuki")) == "otetsuki":
 				# お手つきした本人は「ガーン!」→「真ん中でお休み」を見てから(大きなお知らせを重ねない)
 				get_tree().create_timer(3.3).timeout.connect(show_clear)
 			else:

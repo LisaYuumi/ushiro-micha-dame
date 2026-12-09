@@ -62,7 +62,7 @@ const LIST := [
 		"reasons": ["手下なのにほぼノーマーク", "手下だとバレずに %d回", "だれにも疑われない名演技(%d回)"]},
 	{"title": "みんなの信用ゼロ", "key": "top_voted_innocent", "min": 2, "rule": "top", "tone": "funny", "rarity": 7,
 		"face": "awkward", "gesture": "shrug",
-		"reasons": ["手下じゃないのに %d回も一番票", "%d回も手下だと思われた", "無実なのに %dラウンド疑われた"]},
+		"reasons": ["手下じゃないのに %d回も一番票", "何回も手下だと思われた", "無実なのに %dラウンド疑われた"]},
 	{"title": "オオカミ少年", "key": "wolf", "min": 3, "rule": "top", "tone": "funny", "rarity": 6,
 		"face": "smirk", "gesture": "wave",
 		"reasons": ["「落ちてる!」がウソだった %d回", "何もないのに「落ちてる!」%d回", "「落ちてる!」%d回、全部ハズレ"]},
@@ -322,6 +322,12 @@ static func _candidate(d: Dictionary, relax: bool, stats: Dictionary, ids: Array
 	if not _passes(d, s2):
 		return {}
 	var reasons: Array = d["reasons"]
+	# 「%d回も」「何回も」のような「たくさん」の文は、2回以上のときだけ(「1回も…された」にならないように)
+	var shown := _value(str(d.get("show", key)), s2)
+	if shown < 2:
+		var few := reasons.filter(func(r) -> bool: return not _many(str(r)))
+		if not few.is_empty():
+			reasons = few
 	var reason: String = reasons[rng.randi_range(0, reasons.size() - 1)]
 	# 実際の言葉を入れる称号(いたずらっ子・蜃気楼): 言葉がなければ、言葉を使わない理由にする
 	var words: Array = s2.get(str(d.get("words", "")), []) if d.has("words") else []
@@ -332,6 +338,14 @@ static func _candidate(d: Dictionary, relax: bool, stats: Dictionary, ids: Array
 	return {"id": who, "title": d["title"], "reason": reason, "words": words,
 			"n": _value(str(d.get("show", key)), s2), "tone": d["tone"], "face": d["face"], "gesture": d["gesture"],
 			"group": d.get("group", ""), "base": _base(d)}
+
+
+## 「たくさん」の意味の理由の文か(1回のときは使わない)
+static func _many(r: String) -> bool:
+	for w in ["何回も", "回も", "票も", "人も", "ラウンドも", "回とも"]:
+		if w in r:
+			return true
+	return false
 
 
 ## 出来事の回数(「平和主義者」だけは、ほかの出来事から決める)

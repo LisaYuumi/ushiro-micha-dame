@@ -2771,7 +2771,6 @@ func set_vote_view(on: bool, state: GameState = null) -> void:
 	_vote_pair = []
 	if _vote_eye >= 0:
 		set_vote_eye(-1)
-	_vote_fixed = false
 	if not on:
 		_prank_scene = false
 		_prank_saved = {}
@@ -2862,34 +2861,14 @@ func set_vote_eye(id: int, look_at_id: int = -1, turn: float = 0.0, look_h: floa
 var _vote_eye_h := 1.1
 
 
-## 決まった場所からのカメラ(蜃気楼のネタばらしのチーム分けなど)。on = false でやめる
-var _vote_fixed := false
-var _vote_fixed_cam := Transform3D.IDENTITY
-
-
-func set_vote_fixed_cam(on: bool, t: Transform3D = Transform3D.IDENTITY) -> void:
-	_vote_fixed = on
-	_vote_fixed_cam = t
-	if on and _top_cam:
-		_blend_k = 1.0
-		_top_cam.global_transform = t
-
-
-## 回想の中: その人を立たせて、その場所・向きに置く(蜃気楼のネタばらしのチーム分け)
-func set_prank_lineup(id: int, pos: Vector3, yaw: float) -> void:
+## 回想の中: その人を立たせて、その場所・向き・姿勢("idle" / "walk")に置く(蜃気楼のネタばらしで、蜃気楼チームが前に並ぶ)
+func set_prank_lineup(id: int, pos: Vector3, yaw: float, pose: String = "idle") -> void:
 	if _vote_scene.has(id):
 		_vote_scene[id]["pos"] = pos
 		_vote_scene[id]["yaw"] = yaw
 		_vote_scene[id]["stand"] = true
-		_vote_scene[id]["pose"] = "idle"
+		_vote_scene[id]["pose"] = pose
 		_vote_scene[id]["look"] = false
-
-
-## 椅子を見せる/隠す(チーム分けで、並んだ人の前に入らないように)
-func set_chairs_visible(on: bool) -> void:
-	for i in _chairs.size():
-		if is_instance_valid(_chairs[i]):
-			_chairs[i].visible = on and i != _hidden_chair
 
 
 func _scene_pos(id: int) -> Vector3:
@@ -2948,9 +2927,6 @@ func _update_vote_view(state: GameState, delta: float) -> void:
 			var ek := _blend_k * _blend_k * (3.0 - 2.0 * _blend_k)
 			eye_t = _blend_from.interpolate_with(eye_t, ek)
 		_top_cam.global_transform = eye_t
-		return
-	if _vote_fixed:
-		_top_cam.global_transform = _vote_fixed_cam
 		return
 	if _vote_pair.size() == 2:
 		want = _vote_pair_transform(int(_vote_pair[0]), int(_vote_pair[1]), want)
@@ -3858,6 +3834,14 @@ var _cer_dist := 4.0
 var _cer_props: Node3D
 ## 表彰台と記念写真の場所(黒板の前、輪と教卓のあいだ)
 const PHOTO_Z := -4.6
+## 記念写真: 画面の下の帯(ボタン)の分・上の「記念写真」の札の分(画面の高さの割合)、床から称号の札までの高さ(m)、カメラの距離の上限
+const PHOTO_FOOT_FRAC := 0.3
+const PHOTO_TOP_FRAC := 0.15
+const PHOTO_SUBJECT_H := 2.75
+const PHOTO_MAX_DIST := 7.5
+var _photo_span := Vector2.ZERO
+var _photo_top_px := -1.0
+var _photo_foot_px := -1.0
 const PHOTO_SPACING_MIN := 0.62
 const PHOTO_SPACING_MAX := 0.9
 ## 表彰台: 1位・2位・3位の台の高さと横の位置(メートル)。4位からは台の左右に立つ
@@ -3880,33 +3864,76 @@ func in_ceremony() -> bool:
 	return _cer_mode != ""
 
 
-## 全員が立ち上がって、表彰台のまわりへ歩いて集まる。ranked は順位の高い順
-func ceremony_gather(ranked: Array) -> void:
+## 全員が立ち上がって、表彰台のまわりへ歩いて集まる。ranked は順位の高い順。
+## places: id -> 順位(1〜。同じ点数なら同じ順位)。1〜3位の人はその順位の台(同じ順位の人は同じ台に並ぶ。台はその分広い)
+func ceremony_gather(ranked: Array, places: Dictionary = {}) -> void:
 	_cer_start()
 	_cer_mode = "podium"
+	_podium_groups = [[], [], []]
+	for i in ranked.size():
+		var id := int(ranked[i])
+		var pl := int(places.get(id, i + 1))
+		if pl >= 1 and pl <= 3:
+			(_podium_groups[pl - 1] as Array).append(id)
+	_podium_xs = _podium_layout()
 	_build_award_podium(3)
 	var targets := {}
 	var side := 0
 	for i in ranked.size():
 		var id := int(ranked[i])
-		if i < 3:
+		var g := _podium_index(id)
+		if g >= 0:
 			# 台の前の床(順番に台に上がる)
-			targets[id] = Vector3(PODIUM_XS[i], 0.0, PHOTO_Z + 0.75)
+			targets[id] = Vector3(_podium_slot_x(g, id), 0.0, PHOTO_Z + 0.75)
 		else:
 			var k := side
 			side += 1
 			var dir := -1.0 if k % 2 == 0 else 1.0
 			# (台より少しうしろ。台の前に入らないように)
-			targets[id] = Vector3(dir * (PODIUM_SIDE_X + float(k / 2) * PODIUM_SIDE_SPACING), 0.0, PHOTO_Z - 0.25)
+			var edge := maxf(absf(float(_podium_xs[1])), absf(float(_podium_xs[2]))) + 0.95
+			targets[id] = Vector3(dir * (maxf(PODIUM_SIDE_X, edge) + float(k / 2) * PODIUM_SIDE_SPACING), 0.0, PHOTO_Z - 0.25)
 	_cer_move_all(targets, GATHER_TIME)
 	ceremony_view("podium")
 
 
-## その人が台に上がる(rank: 0 = 1位)
-func ceremony_step_up(id: int, rank: int) -> void:
-	if rank < 0 or rank >= PODIUM_HEIGHTS.size():
+## 表彰台に乗る人(台ごと: [1位の人たち, 2位, 3位])と、台のまん中の x
+var _podium_groups: Array = [[], [], []]
+var _podium_xs: Array = PODIUM_XS.duplicate()
+## 同じ台に並ぶ人の間隔(m)と、1人分の台の幅
+const PODIUM_SLOT := 0.6
+const PODIUM_W := 0.84
+
+
+func _podium_width(g: int) -> float:
+	var n := maxi((_podium_groups[g] as Array).size(), 1)
+	return PODIUM_W + float(n - 1) * PODIUM_SLOT
+
+
+## 台の置き場所: 1位がまん中、2位が左、3位が右(広い台があっても重ならないように)
+func _podium_layout() -> Array:
+	var w0 := _podium_width(0)
+	return [0.0, -(w0 + _podium_width(1)) * 0.5 - 0.06, (w0 + _podium_width(2)) * 0.5 + 0.06]
+
+
+func _podium_index(id: int) -> int:
+	for g in 3:
+		if id in (_podium_groups[g] as Array):
+			return g
+	return -1
+
+
+func _podium_slot_x(g: int, id: int) -> float:
+	var lst: Array = _podium_groups[g]
+	var k := maxi(lst.find(id), 0)
+	return float(_podium_xs[g]) + (float(k) - float(lst.size() - 1) * 0.5) * PODIUM_SLOT
+
+
+## その人が自分の順位の台に上がる(同じ順位の人は同じ台に並ぶ)
+func ceremony_step_up(id: int) -> void:
+	var g := _podium_index(id)
+	if g < 0:
 		return
-	_cer_move(id, Vector3(PODIUM_XS[rank], PODIUM_HEIGHTS[rank], PHOTO_Z), STEP_UP_TIME, true)
+	_cer_move(id, Vector3(_podium_slot_x(g, id), PODIUM_HEIGHTS[g], PHOTO_Z), STEP_UP_TIME, true)
 
 
 ## カメラ: "podium"(表彰台)/"wide"(少し引いて全体)
@@ -3954,21 +3981,44 @@ func ceremony_photo(ranked: Array, faces: Dictionary, gestures: Dictionary = {},
 	_build_award_podium(1, targets[int(ranked[0])] if n > 0 else Vector3.ZERO)
 	_cer_move_all(targets, 0.0 if instant else GATHER_TIME * 0.8)
 	# 全員(と頭の上のバッジ)が入る距離。並びのまん中をねらう(左右の数がちがうことがあるので)
-	var vp := get_viewport().get_visible_rect().size
-	var aspect := vp.x / maxf(vp.y, 1.0)
-	var vfov := deg_to_rad(42.0)
-	var hfov := 2.0 * atan(tan(vfov / 2.0) * aspect)
 	var min_x := INF
 	var max_x := -INF
 	for id in targets:
 		min_x = minf(min_x, (targets[id] as Vector3).x)
 		max_x = maxf(max_x, (targets[id] as Vector3).x)
-	var width := (max_x - min_x) + 1.4
-	_cer_dist = maxf(3.4, width / 2.0 / tan(hfov / 2.0))
-	_cer_center = Vector3((min_x + max_x) / 2.0, 1.15, PHOTO_Z)
+	_photo_span = Vector2(min_x, max_x)
+	_photo_frame()
 	_cer_cam_to("photo")
 	if instant:
 		_cer_t = CAM_MOVE_TIME
+
+
+## 記念写真のカメラ: 全員(と頭の上のバッジ)が横に入り、床から称号の札までが、画面の上の「記念写真」の札と
+## 下の帯(ボタン)のあいだに入る距離・高さにする。並びのまん中をねらう(左右の数がちがうことがあるので)
+func _photo_frame() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	var aspect := vp.x / maxf(vp.y, 1.0)
+	var vfov := deg_to_rad(42.0)
+	var hfov := 2.0 * atan(tan(vfov / 2.0) * aspect)
+	var top_f := PHOTO_TOP_FRAC if _photo_top_px < 0.0 else _photo_top_px / maxf(vp.y, 1.0)
+	var foot_f := PHOTO_FOOT_FRAC if _photo_foot_px < 0.0 else _photo_foot_px / maxf(vp.y, 1.0)
+	var free := maxf(1.0 - top_f - foot_f, 0.3)
+	var width := (_photo_span.y - _photo_span.x) + 1.4
+	_cer_dist = clampf(maxf(width / 2.0 / tan(hfov / 2.0), PHOTO_SUBJECT_H / free / (2.0 * tan(vfov / 2.0))), 3.4, PHOTO_MAX_DIST)
+	var view_h := 2.0 * _cer_dist * tan(vfov / 2.0)
+	# 画面のまん中の高さ: 床(-0.25)が下の帯のすぐ上に来るように
+	var center_y := -0.25 - foot_f * view_h + view_h * 0.5
+	_cer_center = Vector3((_photo_span.x + _photo_span.y) / 2.0, center_y, PHOTO_Z)
+
+
+## 記念写真の上の札・下の帯の高さ(ピクセル)をもらって、カメラを合わせなおす(なめらかに動く)
+func ceremony_photo_reserve(top_px: float, foot_px: float) -> void:
+	_photo_top_px = top_px
+	_photo_foot_px = foot_px
+	if _cer_mode != "photo":
+		return
+	_photo_frame()
+	_cer_cam_to("photo")
 
 
 ## 試合の終わりの演出をやめて、ふだんのカメラに戻す
@@ -3996,6 +4046,8 @@ func ceremony_end() -> void:
 
 
 func _cer_start() -> void:
+	_photo_top_px = -1.0
+	_photo_foot_px = -1.0
 	# 最初のカメラは、表彰台の少し引いた位置から(前は今のカメラ(自分の席の目線など)から動き始めて、
 	# 自分やとなりの人の体の中から始まり、背中が画面いっぱいに映ることがあった)
 	_top_cam.fov = 42.0
@@ -4065,9 +4117,10 @@ func _build_award_podium(count: int, at: Vector3 = Vector3.ZERO) -> void:
 	var colors := [Color("E0A820"), Color("A8B4C0"), Color("C0794A")]
 	for i in count:
 		var h: float = PHOTO_PODIUM_HEIGHT if count == 1 else PODIUM_HEIGHTS[i]
-		var pos := Vector3(at.x, 0.0, at.z) if count == 1 else Vector3(PODIUM_XS[i], 0.0, PHOTO_Z)
+		var pos := Vector3(at.x, 0.0, at.z) if count == 1 else Vector3(float(_podium_xs[i]), 0.0, PHOTO_Z)
 		var bm := BoxMesh.new()
-		bm.size = Vector3(0.84, h, 0.7)
+		# (同じ順位の人が何人もいる台は、その分広い)
+		bm.size = Vector3(PODIUM_W if count == 1 else _podium_width(i), h, 0.7)
 		var box := Toon.mesh(bm, Color("FFF6E4"), 0.02)
 		box.position = pos + Vector3(0, h / 2.0, 0)
 		_cer_props.add_child(box)
@@ -4128,8 +4181,8 @@ func _cer_cam_transform(kind: String) -> Transform3D:
 				# 人は画面の左寄り(右半分に称号のカード)。上半身が入るように、少し下をねらう
 				want = Transform3D.IDENTITY.translated(pos).looking_at(head + right * 0.85 + Vector3(0, -0.35, 0), Vector3.UP)
 		"photo":
-			var pos := _cer_center + Vector3(0, 0.35, _cer_dist)
-			want = Transform3D.IDENTITY.translated(pos).looking_at(_cer_center + Vector3(0, 0.05, 0), Vector3.UP)
+			var pos := _cer_center + Vector3(0, 0.3, _cer_dist)
+			want = Transform3D.IDENTITY.translated(pos).looking_at(_cer_center, Vector3.UP)
 	return want
 
 

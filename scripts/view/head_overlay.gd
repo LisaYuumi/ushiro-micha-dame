@@ -890,11 +890,12 @@ static func sent_as_oni(state: GameState, st: Dictionary) -> bool:
 
 ## 送った人の名前(役名ではなく、いつも名前。送ったときに鬼だった人は「name(鬼)」。自分は「あなた」。ボットの性格は出さない)
 ## anon = true なら、人数が少ないときのルールどおり、鬼と自分以外は「だれか」
-static func stamp_who(state: GameState, st: Dictionary, anon: bool = true) -> String:
+## you_word = false: 自分も「あなた」ではなく名前で(ネタばらしの吹き出し。自分は名札の「(あなた)」で分かる)
+static func stamp_who(state: GameState, st: Dictionary, anon: bool = true, you_word: bool = true) -> String:
 	var id := int(st.get("sender", -1))
 	var was_oni := sent_as_oni(state, st)
 	var n := ""
-	if id == state.local_player_id:
+	if id == state.local_player_id and you_word:
 		n = Locale.t("あなた")
 	elif anon and is_anonymous(state, id, was_oni):
 		return Locale.t("だれか")

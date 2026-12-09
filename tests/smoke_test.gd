@@ -832,6 +832,15 @@ func _test_titles() -> void:
 	}
 	var t := Titles.decide(stats, ids, "classroom", rng)
 	_check(t.size() == Titles.MAX_AWARDS, "称号: 最大3つ(%d)" % t.size())
+	# 1回のときは「%d回も」「何回も」の文にならない(「1回も手下だと思われた」にならない)
+	var one_ok := true
+	for k in 30:
+		var r2 := RandomNumberGenerator.new()
+		r2.seed = 100 + k
+		for a in Titles.decide({0: {"found": 1}, 1: {"stamps_sent": 1}, 2: {"oni_rounds": 1}}, [0, 1, 2], "classroom", r2):
+			if int(a["n"]) < 2 and Titles._many(str(a["reason"])):
+				one_ok = false
+	_check(one_ok, "称号: 1回のときは「何回も」の理由にしない")
 	var names := t.map(func(a): return a["title"])
 	_check("早とちり大王" in names and "逆転の道連れ王" in names, "称号: 優先の称号(早とちり大王・逆転の道連れ王)が選ばれる(%s)" % str(names))
 	_check(t[t.size() - 1]["tone"] == "funny", "称号: 最後は笑える称号(オチ)")
@@ -1533,7 +1542,11 @@ func _test_mirage() -> void:
 	s.restart_round()
 	var ev := s.take_events()
 	_check(s.mirage_on and _has(ev, "event"), "蜃気楼: 鬼が歩き出したらすぐ始まる(落とす前)")
-	_check(s.mirage_true.size() == GameConfig.MIRAGE_TRUE_VIEWERS and not (s.oni_id in s.mirage_true), "蜃気楼: 本物が見えるのは鬼以外の %d 人" % GameConfig.MIRAGE_TRUE_VIEWERS)
+	var n_others := s.actors.filter(func(a): return a.id != s.oni_id and a.role == GameState.Role.SEATED).size()
+	_check(s.mirage_true.size() == GameState.mirage_true_count(n_others) and not (s.oni_id in s.mirage_true),
+			"蜃気楼: 本物が見えるのは鬼以外の半分(%d/%d)" % [s.mirage_true.size(), n_others])
+	_check(GameState.mirage_true_count(7) == 3 and GameState.mirage_true_count(8) == 4 and GameState.mirage_true_count(2) == 1,
+			"蜃気楼: 半々に分ける(奇数なら蜃気楼チームが1人多い)")
 	_check(not s._mirage_plan.is_empty() and int(s._mirage_plan[0]["seat"]) != s.drop_target_seat, "蜃気楼: ニセは本物が落とされる席とは別の席")
 	var seat: int = s._mirage_plan[0]["seat"]
 	var fake_ev := {}
@@ -1565,33 +1578,81 @@ func _test_mirage() -> void:
 	if s.stamp_block_reason(team, fake_target.id) == "":
 		s.send_stamp(team, fake_target.id, Stamps.DROPPED)
 		_check(int(s.lie_counts.get(team, 0)) == lies_before, "蜃気楼: ニセを信じた「落ちてる」はウソにならない")
-	# ラウンドの最後まで続く: 鬼が1周しても、追いかけっこの間も、ニセは見えたまま。ラウンドが終わったら全員に本物
+	# 歩いている間は続く(鬼が1周しても)。本物で振り向いて追いかけっこが始まったら晴れる
 	var saw_chase := false
 	var stayed := true
+	var cleared_at_chase := false
 	for k in 12000:
 		s.tick(0.05)
-		s.take_events()
+		var evs := s.take_events()
 		if s.phase == GameState.Phase.RESULT:
 			break
 		if s.phase == GameState.Phase.CHASE:
+			if not saw_chase:
+				cleared_at_chase = s.mirage_done and s.mirage_sees_real(team) and _has(evs, "mirage_clear")
 			saw_chase = true
 		elif s.handkerchief_on_floor and not saw_chase:
 			# 追いかけっこを必ず起こす(落とされた人が拾う)
 			var tg := s.get_actor_at_seat(s.drop_target_seat)
 			if tg and tg.id != team:
 				s.pick_up(tg.id)
-				s.take_events()
+				evs = s.take_events()
 				saw_chase = s.phase == GameState.Phase.CHASE
-		if s.mirage_cleared_by < 0 and (s.mirage_done or not (seat in s.mirage_fakes_shown) or s.mirage_sees_real(team)):
+				if saw_chase:
+					s.tick(0.05)
+					evs.append_array(s.take_events())
+					cleared_at_chase = s.mirage_done and s.mirage_sees_real(team) and _has(evs, "mirage_clear")
+		if not saw_chase and s.mirage_cleared_by < 0 and (s.mirage_done or not (seat in s.mirage_fakes_shown) or s.mirage_sees_real(team)):
 			stayed = false
-	if GameConfig.MIRAGE_UNTIL_ROUND_END:
-		_check(stayed and saw_chase, "蜃気楼: 1周しても・追いかけっこの間も終わらず、ニセは見えたまま")
+	_check(stayed, "蜃気楼: 歩いている間は(1周しても)終わらず、ニセは見えたまま")
+	_check(saw_chase and cleared_at_chase and str((s.mirage_replay.get("cleared", {}) as Dictionary).get("reason", "")) == "chase",
+			"蜃気楼: 本物で振り向いて追いかけっこが始まったら晴れる(全員に本物)")
 	_check(s.phase == GameState.Phase.RESULT and s.mirage_done and s.mirage_sees_real(team) and s.mirage_true_shown == s.mirage_true,
-			"蜃気楼: ラウンドが終わったら終わって、本物が全員に見える(ネタばらしの記録も確定)")
+			"蜃気楼: ラウンドが終わったら、本物が全員に見える(ネタばらしの記録も確定)")
 
 
-## 蜃気楼で早く落としても、ニセのほうがあとから出てバレないように:
-## チームには本物の音は届かず、ニセは本物を落とした席のすぐ次で出る(ボットの鬼は、ふつうは本物より前に出す)
+## ランダムになっているか: 種(シード)を変えて何回も始めると、ニセの席・チームの分け方・本物の席が毎回同じにならない
+func _test_mirage_random() -> void:
+	var fake_counts := {}
+	var drop_counts := {}
+	var teams := {}
+	var n := 0
+	for seed in range(200, 240):
+		var b := GameState.new()
+		b.stage = "beach"
+		b.start_match(seed)
+		b.event_kind = "mirage"
+		b.event_round = b.round_index
+		b.restart_round()
+		if b._mirage_plan.is_empty():
+			continue
+		n += 1
+		var fs := int(b._mirage_plan[0]["seat"])
+		fake_counts[fs] = int(fake_counts.get(fs, 0)) + 1
+		drop_counts[b.drop_target_seat] = int(drop_counts.get(b.drop_target_seat, 0)) + 1
+		var t: Array = b.mirage_true.duplicate()
+		t.sort()
+		teams[str(t)] = true
+	print("  mirage random (%d回): ニセの席 %s / 本物の席 %s / チームの分け方 %d通り" % [n, str(fake_counts), str(drop_counts), teams.size()])
+	_check(n >= 30 and fake_counts.size() >= 6, "蜃気楼: ニセの席は試合ごとにばらばら(%d回で%d席)" % [n, fake_counts.size()])
+	_check(drop_counts.size() >= 4 and teams.size() >= 10, "蜃気楼: 本物の席とチームの分け方も、試合ごとにばらばら")
+	# 同じ種なら同じ(この試合の乱数だけで決まる)
+	var a1 := GameState.new()
+	a1.stage = "beach"
+	a1.start_match(321)
+	a1.event_kind = "mirage"
+	a1.event_round = a1.round_index
+	a1.restart_round()
+	var a2 := GameState.new()
+	a2.stage = "beach"
+	a2.start_match(321)
+	a2.event_kind = "mirage"
+	a2.event_round = a2.round_index
+	a2.restart_round()
+	_check(a1.mirage_true == a2.mirage_true and str(a1._mirage_plan) == str(a2._mirage_plan), "蜃気楼: 同じ種なら同じ分け方・同じニセの席")
+
+
+## 蜃気楼で早く落としても: チームには本物の音は届かず、ニセは半周たってから別の席で出る
 func _test_mirage_early_drop() -> void:
 	# 人の鬼が、いちばん最初の席ですぐ落とす
 	var s := GameState.new()
@@ -1618,7 +1679,6 @@ func _test_mirage_early_drop() -> void:
 	var team := s.mirage_team()
 	_check(not team.is_empty() and team.all(func(id): return id in drop_ev.get("not_for", [])) and not (s.mirage_true[0] in drop_ev.get("not_for", [])),
 			"蜃気楼: 蜃気楼チームには本物の落ちる音が届かない(本物が見える人には届く)")
-	var step := TAU / s.seat_count
 	var fake_ev := {}
 	var fake_angle := 0.0
 	for k in 4000:
@@ -1629,9 +1689,8 @@ func _test_mirage_early_drop() -> void:
 				fake_angle = s.oni_angle
 		if not fake_ev.is_empty() or s.phase != GameState.Phase.DROPPED:
 			break
-	_check(not fake_ev.is_empty() and fake_angle >= earliest - 0.01 and fake_angle - maxf(s.drop_angle, earliest) <= step * 2.0 + 0.01 \
-			and int(fake_ev["seat"]) != s.drop_target_seat,
-			"蜃気楼: 本物を先に落としても、ニセは半周たってから。そのあとすぐの席で出る")
+	_check(not fake_ev.is_empty() and fake_angle >= earliest - 0.01 and int(fake_ev["seat"]) != s.drop_target_seat,
+			"蜃気楼: 本物を先に落としても、ニセは半周たってから、本物とは別の席で出る")
 	# ボットの鬼: ニセは本物を落とす前に出る(前に席があれば)
 	# ボットの鬼: ニセは必ず半周以上歩いてから。本物が先なら、そのすぐあと
 	var ok := 0
@@ -1739,6 +1798,7 @@ func _test_blackout() -> void:
 	_test_prankster()
 	_test_mirage()
 	_test_mirage_early_drop()
+	_test_mirage_random()
 	_test_mirage_clear()
 	_test_castle()
 	# 停電するラウンドでは、ラウンドの途中でとつぜん停電する。拾って追いかけっこになったら電気がつく

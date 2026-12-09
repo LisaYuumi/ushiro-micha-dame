@@ -2112,10 +2112,14 @@ func set_vote_ui(show: bool, voted: int = 0, total: int = 0, hint: String = "", 
 		if not show:
 			return
 		_build_vote_ui()
+	var was := _vote_panel.visible
 	_vote_panel.visible = show
 	_skip_button.visible = show and skip
 	if not show:
 		return
+	if not was:
+		# 出たとき: まず画面の中央にカードで大きく、そのあと左上へ(HeadingCard と同じ出し方)
+		HeadingCard.intro(_vote_panel, Vector2(UiStyle.SAFE, 8))
 	if _skip_button.text != tr("発表へ ▶"):
 		_skip_button.text = tr("発表へ ▶")
 	# 3行目(小さく): 「3/9人 投票済み」と、ひとことの案内

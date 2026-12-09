@@ -224,7 +224,7 @@ func _enter(scene: String, instant := false) -> void:
 			_show_banner(tr("試合終了!"), Color.WHITE)
 			AudioDirector.sfx("match_end", -4.0)
 			if controls_view:
-				_view.ceremony_gather(_ranked())
+				_view.ceremony_gather(_ranked(), _places())
 		"podium":
 			_build_podium_ui()
 		"intro":
@@ -266,7 +266,7 @@ func _process(delta: float) -> void:
 			if _st >= END_TIME:
 				_enter("podium")
 		"podium":
-			while _steps_done < 3 and _steps_done < _rows.size() and _st >= PODIUM_STEP_AT[_steps_done]:
+			while _steps_done < _podium_steps().size() and _st >= _step_at(_steps_done):
 				_step_up(_steps_done)
 			if _st >= PODIUM_TIME:
 				_enter("intro" if not _awards.is_empty() else "photo")
@@ -285,6 +285,11 @@ func _process(delta: float) -> void:
 	_update_dim()
 	if _photo:
 		_update_photo_ui()
+		if _foot and is_instance_valid(_foot) and not _foot.visible:
+			_foot_wait -= delta
+			if _foot_wait <= 0.0:
+				_foot.visible = true
+				_foot.create_tween().tween_property(_foot, "modulate:a", 1.0, 0.35)
 	_fx.queue_redraw()
 
 
@@ -294,33 +299,61 @@ func _ranked() -> Array:
 	return _rows.map(func(r): return int(r["title_id"]))
 
 
-## 3位 → 2位 → 1位(i: 0 なら3位。人数が3人より少ないときは、いる人だけ)
+## id -> 順位(同じ点数なら同じ順位。1位が2人なら次は3位)
+func _places() -> Dictionary:
+	var out := {}
+	for i in _rows.size():
+		out[int(_rows[i]["title_id"])] = int(_rows[i].get("place", i + 1))
+	return out
+
+
+## 台に上がる順: 3位の台 → 2位の台 → 1位の台(同じ順位の人は同じときに、同じ台へ)。だれもいない台はとばす
+func _podium_steps() -> Array:
+	var steps := []
+	for g in [2, 1, 0]:
+		var ids := []
+		for r in _rows:
+			if int(r.get("place", 99)) == g + 1:
+				ids.append(int(r["title_id"]))
+		if not ids.is_empty():
+			steps.append({"place": g + 1, "ids": ids})
+	return steps
+
+
+## 台に上がる(i: 何番目の段。最後が1位)
 func _step_up(i: int) -> void:
 	_steps_done = i + 1
-	var top := mini(3, _rows.size())
-	var rank := top - 1 - i
-	if rank < 0:
+	var steps := _podium_steps()
+	if i >= steps.size():
 		return
-	var id := int(_rows[rank]["title_id"])
-	if controls_view:
-		_view.ceremony_step_up(id, rank)
-	if _podium_tags.has(id):
-		var tag: Dictionary = _podium_tags[id]
-		tag["start"] = _st
-		(tag["panel"] as Control).visible = true
-	if rank == 0:
+	var st: Dictionary = steps[i]
+	for id in st["ids"]:
+		if controls_view:
+			_view.ceremony_step_up(int(id))
+		if _podium_tags.has(int(id)):
+			var tag: Dictionary = _podium_tags[int(id)]
+			tag["start"] = _st
+			(tag["panel"] as Control).visible = true
+	if int(st["place"]) == 1:
 		# 1位: 紙ふぶきとファンファーレ。喜ぶ
 		AudioDirector.sfx("jajaan", -2.0)
 		_confetti()
 		if controls_view:
-			_view.ceremony_set_face(id, CharacterModel.WIN, "cheer")
+			for id in st["ids"]:
+				_view.ceremony_set_face(int(id), CharacterModel.WIN, "cheer")
 	else:
 		AudioDirector.sfx("title_pon", -4.0)
 
 
+## i 番目の段が台に上がる時間(1位がいつも最後の時間になるように、段が少ないときは後ろからつめる)
+func _step_at(i: int) -> float:
+	var n := _podium_steps().size()
+	return PODIUM_STEP_AT[clampi(PODIUM_STEP_AT.size() - n + i, 0, PODIUM_STEP_AT.size() - 1)]
+
+
 ## 表彰台をとばしたとき: まだ上がっていない人も台に上げる
 func _finish_podium() -> void:
-	while _steps_done < mini(3, _rows.size()):
+	while _steps_done < _podium_steps().size():
 		_step_up(_steps_done)
 
 
@@ -331,12 +364,16 @@ func _build_podium_ui() -> void:
 	_podium_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_podium_ui)
 	var vp := get_viewport().get_visible_rect().size
-	for i in mini(3, _rows.size()):
+	var listed := []
+	for i in _rows.size():
 		var r: Dictionary = _rows[i]
+		var place := int(r.get("place", i + 1))
+		if place > 3:
+			listed.append(r)
+			continue
 		var p := _pill(r, 24, 30)
 		p.visible = false
 		# (台の上の人には、名前の前に順位も出す。同じ点数なら同じ順位)
-		var place := int(r.get("place", i + 1))
 		var rl := UiStyle.label(tr("%d位") % place, 26, PLACE_COLORS[clampi(place - 1, 0, 2)])
 		rl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		rl.add_theme_color_override("font_outline_color", GameConfig.COLOR_INK)
@@ -346,20 +383,29 @@ func _build_podium_ui() -> void:
 		prow.move_child(rl, 0)
 		_podium_ui.add_child(p)
 		_podium_tags[int(r["title_id"])] = {"panel": p, "score": int(r["score"]), "start": -1.0,
-				"label": p.get_meta("score_label"), "rank": i}
-	if _rows.size() > 3:
-		# 4位からは、下に1列に並べる(人数が多いときは文字を少し小さく)
+				"label": p.get_meta("score_label"), "rank": place - 1}
+	if not listed.is_empty():
+		# 4位からは、下に1列に並べる(読みやすい大きさ。入りきらないときだけ少し小さく)
 		var flow := HBoxContainer.new()
 		flow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		flow.add_theme_constant_override("separation", 10)
-		var fs := 22 if _rows.size() <= 7 else 18
-		for i in range(3, _rows.size()):
-			var r: Dictionary = _rows[i]
+		flow.add_theme_constant_override("separation", 12)
+		var fs := 30 if listed.size() <= 5 else 26
+		var pills := []
+		for r in listed:
 			var p := _pill(r, fs, fs)
 			(p.get_meta("score_label") as Label).text = "%s  %s" % [str(r.get("mark", "")), tr("%d点") % int(r["score"])]
 			flow.add_child(p)
+			pills.append(p)
 		_podium_ui.add_child(flow)
 		flow.reset_size()
+		while flow.get_combined_minimum_size().x > vp.x - 24.0 and fs > 16:
+			fs -= 2
+			for p in pills:
+				var row: Control = (p as Control).get_child(0)
+				for c in row.get_children():
+					if c is Label:
+						(c as Label).add_theme_font_size_override("font_size", fs)
+			flow.reset_size()
 		flow.size = flow.get_combined_minimum_size()
 		flow.position = Vector2((vp.x - flow.size.x) / 2.0, vp.y - flow.size.y - 18.0)
 
@@ -397,6 +443,8 @@ func _pill(r: Dictionary, name_size: int, score_size: int) -> PanelContainer:
 	return p
 
 
+## 台の上の人の札(順位・名前・数え上がる点数): その人の頭のすぐ上。となりの人の札と重なりそうなら上に積む
+## (横にはずらさない。BubbleLayout.stack_above。スタンプと同じ決め方)
 func _update_podium_ui() -> void:
 	if _podium_tags.is_empty():
 		return
@@ -404,6 +452,7 @@ func _update_podium_ui() -> void:
 	if cam == null:
 		return
 	var vp := get_viewport().get_visible_rect().size
+	var entries := []
 	for id in _podium_tags:
 		var tag: Dictionary = _podium_tags[id]
 		var p: Control = tag["panel"]
@@ -411,13 +460,19 @@ func _update_podium_ui() -> void:
 			continue
 		var k := clampf((_st - float(tag["start"])) / COUNT_TIME, 0.0, 1.0)
 		(tag["label"] as Label).text = tr("%d点") % roundi(float(tag["score"]) * k)
-		var top := _view.actor_point(id, 1.95)
+		var top := _view.actor_head_point(id)
 		if cam.is_position_behind(top):
 			continue
-		var sp := cam.unproject_position(top)
 		p.reset_size()
 		p.size = p.get_combined_minimum_size()
-		p.position = Vector2(clampf(sp.x - p.size.x / 2.0, 4.0, vp.x - p.size.x - 4.0), maxf(sp.y - p.size.y, 70.0))
+		entries.append({"id": id, "head": cam.unproject_position(top), "size": p.size})
+	# (1位の札を先に置く: 低い順位の札が上へ積まれる)
+	entries.sort_custom(func(a, b): return int(_podium_tags[a["id"]]["rank"]) < int(_podium_tags[b["id"]]["rank"]))
+	var area := Rect2(4.0, 70.0, vp.x - 8.0, vp.y - 74.0)
+	var placed := BubbleLayout.stack_above(entries, area, [], {}, 600.0, true)
+	for e in entries:
+		var p: Control = _podium_tags[e["id"]]["panel"]
+		p.position = (placed[e["id"]] as Rect2).position.floor()
 
 
 func _confetti() -> void:
@@ -623,6 +678,7 @@ func _build_photo_ui() -> void:
 	head.size = head.get_combined_minimum_size()
 	var vp := get_viewport().get_visible_rect().size
 	head.position = Vector2((vp.x - head.size.x) / 2.0, 14.0)
+	_photo_top = head.position.y + head.size.y + 6.0
 	# 頭のすぐ上の称号バッジ(称号のある人だけ)と、足もとの名前と順位・点数
 	for r in _rows:
 		var id := int(r["title_id"])
@@ -637,7 +693,7 @@ func _build_photo_ui() -> void:
 			bst.content_margin_top = 2
 			bst.content_margin_bottom = 2
 			b.add_theme_stylebox_override("panel", bst)
-			b.add_child(UiStyle.label(Titles.title_text(a), 32, GameConfig.COLOR_INK if good else Color.WHITE))
+			b.add_child(UiStyle.label(Titles.title_text(a), 28, GameConfig.COLOR_INK if good else Color.WHITE))
 			_photo_ui.add_child(b)
 			_badges[id] = b
 		var me: bool = r.get("me", false)
@@ -675,6 +731,15 @@ func _build_photo_ui() -> void:
 		_names[id] = np
 	# 下: 「次の舞台: ◀ 教室 ▶」と「もう一度あそぶ ▶」「ロビーにもどる」/待っている案内。
 	# (舞台を切りかえても何も動かないように、どれも決まった幅・決まった場所に置く)
+	# 写真を PHOTO_FOOT_DELAY 秒見せてから、画面の下の半透明の帯にまとめて出す(キャラと名札にかからない)
+	_foot = Control.new()
+	_foot.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_photo_ui.add_child(_foot)
+	var band := ColorRect.new()
+	band.color = Color(0.05, 0.04, 0.12, 0.55)
+	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_foot.add_child(band)
 	var y := vp.y - 10.0
 	if show_lobby_button:
 		_lobby_button = _small_button(tr("ロビーにもどる"), func() -> void: lobby_pressed.emit())
@@ -682,7 +747,7 @@ func _build_photo_ui() -> void:
 		UiStyle.fit(_lobby_button, 24, FOOT_BUTTON_W * 0.7 - 24.0)
 		y -= 42.0
 		_lobby_button.position = Vector2((vp.x - _lobby_button.size.x) / 2.0, y)
-		_photo_ui.add_child(_lobby_button)
+		_foot.add_child(_lobby_button)
 		y -= 6.0
 	if _next_label != "":
 		var nb := Button.new()
@@ -696,7 +761,7 @@ func _build_photo_ui() -> void:
 		nb.size = Vector2(FOOT_BUTTON_W, 60)
 		y -= 60.0
 		nb.position = Vector2((vp.x - FOOT_BUTTON_W) / 2.0, y)
-		_photo_ui.add_child(nb)
+		_foot.add_child(nb)
 		_next_button = nb
 		y -= 6.0
 	if _footer_text != "":
@@ -705,7 +770,7 @@ func _build_photo_ui() -> void:
 		fl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		y -= 30.0
 		fl.position = Vector2(0, y)
-		_photo_ui.add_child(fl)
+		_foot.add_child(fl)
 		y -= 4.0
 	# 舞台を選ぶところ: 名前の場所は、いちばん長い名前(英語もふくむ)に合わせた決まった幅で、真ん中そろえ
 	var font: Font = HudFont.get_font()
@@ -717,7 +782,7 @@ func _build_photo_ui() -> void:
 	var srow := HBoxContainer.new()
 	srow.add_theme_constant_override("separation", 10)
 	srow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_photo_ui.add_child(srow)
+	_foot.add_child(srow)
 	var stage_head := _big_label(tr("次の舞台:"), 24, Color.WHITE)
 	srow.add_child(stage_head)
 	if _is_host:
@@ -747,7 +812,7 @@ func _build_photo_ui() -> void:
 	var orow := HBoxContainer.new()
 	orow.add_theme_constant_override("separation", 10)
 	orow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_photo_ui.add_child(orow)
+	_foot.add_child(orow)
 	orow.add_child(_big_label(tr("ラウンド:"), 24, Color.WHITE))
 	if _is_host:
 		for n in GameConfig.ROUNDS_CHOICES:
@@ -774,6 +839,13 @@ func _build_photo_ui() -> void:
 	orow.position = Vector2(((vp.x - osz.x) / 2.0), y).floor()
 	orow.size = osz
 	_foot_h = vp.y - y + 8.0
+	band.position = Vector2(0, vp.y - _foot_h)
+	band.size = Vector2(vp.x, _foot_h)
+	_foot.visible = false
+	_foot.modulate.a = 0.0
+	_foot_wait = PHOTO_FOOT_DELAY
+	if controls_view:
+		_view.ceremony_photo_reserve(head.position.y + head.size.y + 8.0, _foot_h + 4.0)
 
 
 ## 称号のバッジは頭のすぐ上(下向きの三角で頭を指す。となり同士のときだけ上下にずらす)。
@@ -795,26 +867,31 @@ func _update_photo_ui() -> void:
 		np.reset_size()
 		np.size = np.get_combined_minimum_size()
 		np.position = Vector2(clampf(p.x - np.size.x / 2.0, 4.0, vp.x - np.size.x - 4.0), minf(p.y + 2.0, vp.y - np.size.y - maxf(86.0, _foot_h + 6.0)))
-	var placed: Array[Rect2] = []
-	var list := _badges.keys()
-	list.sort_custom(func(x, y): return _view.actor_point(x, 0.0).x < _view.actor_point(y, 0.0).x)
-	_badge_tips.clear()
-	for id in list:
+	# 称号の札: その人の頭のすぐ上(スタンプと同じ1つの関数で、重なりそうなら上に積む)
+	var entries: Array = []
+	var heads := {}
+	for id in _badges:
 		var b: Control = _badges[id]
-		var top := _view.actor_point(id, 1.82)
-		if cam.is_position_behind(top):
+		# (頭のてっぺんの少し上をさす。バンザイの人の頭に札がかからないように)
+		var hp := _view.actor_head_point(id) + Vector3(0, 0.14, 0)
+		if cam.is_position_behind(hp):
+			b.visible = false
 			continue
-		var p := cam.unproject_position(top)
+		b.visible = true
+		var p := cam.unproject_position(hp)
+		heads[id] = p
 		b.reset_size()
 		b.size = b.get_combined_minimum_size()
-		var r := Rect2(Vector2(clampf(p.x - b.size.x / 2.0, 4.0, vp.x - b.size.x - 4.0), p.y - b.size.y - 22.0), b.size)
-		for q in placed:
-			if q.grow(2.0).intersects(r):
-				r.position.y = q.position.y - r.size.y - 6.0
-		r.position.y = maxf(r.position.y, 96.0)
-		placed.append(r)
+		entries.append({"id": id, "head": p - Vector2(0, 18.0), "size": b.size})
+	var area := Rect2(4.0, _photo_top, vp.x - 8.0, vp.y - _photo_top)
+	var rects: Dictionary = BubbleLayout.stack_above(entries, area, [], {}, 600.0, true)
+	_badge_tips.clear()
+	for id in rects:
+		var r: Rect2 = rects[id]
+		var b: Control = _badges[id]
 		b.position = r.position
-		_badge_tips.append([Vector2(p.x, r.end.y), p.y - 2.0, (b.get_theme_stylebox("panel") as StyleBoxFlat).bg_color])
+		var p: Vector2 = heads[id]
+		_badge_tips.append([Vector2(clampf(p.x, r.position.x + 16.0, r.end.x - 16.0), r.end.y), p.y - 2.0, (b.get_theme_stylebox("panel") as StyleBoxFlat).bg_color])
 
 
 # --- 画面の暗さと飾り ---
@@ -932,6 +1009,11 @@ const STAGE_NAME_MAX_W := 200.0
 var _stage_name_w := 160.0
 ## 下の「次の舞台・もう一度あそぶ」のかたまりの高さ(足もとの名前をその上に置く)
 var _foot_h := 0.0
+## 記念写真の下の帯(ボタン)。写真を少し見せてから出す
+var _foot: Control
+var _foot_wait := 0.0
+const PHOTO_FOOT_DELAY := 2.0
+var _photo_top := 96.0
 var _stage_prev: Button
 var _stage_next: Button
 var _lobby_button: Button

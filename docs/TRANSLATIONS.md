@@ -17,7 +17,7 @@
 
 訳さないもの: 人の名前の例(あおい)、書道の字の飾り(友・夢・花)、絵文字。
 
-## 一覧(675)
+## 一覧(669)
 
 | キー(日本語の元の文) | 英語 |
 |---|---|
@@ -360,16 +360,10 @@
 | いたずらっ子! | Prankster! |
 | ドクン…うしろを鬼が通っている! | Thump... the oni is right behind you! |
 | ドック | Ba- |
-| 蜃気楼のしょうたい! | The Mirage Revealed! |
 | 蜃気楼チーム | Mirage team |
-| 真実チーム | Truth team |
-| 再現VTR | Replay |
-| %sから見ると… | As %s saw it… |
-| でも実際は…?! | But actually…?! |
-| 落ちてなーい!? | Nothing there!? |
-| 本物はこっち! | The real one is here! |
-| だまされた〜 | I got fooled~ |
-| 本当は落としていなかった! | Nothing was really dropped! |
+| 蜃気楼で落とされた人は… | The mirage "dropped" behind… |
+| 蜃気楼を見ていたのは…?! | Who was seeing the mirage…?! |
+| %s! | %s! |
 | ・ |  /  |
 | 鬼やりたい!🙋 | I want to be oni!🙋 |
 | あまのじゃく | Topsy-Turvy |
@@ -517,7 +511,7 @@
 | だれにも疑われない名演技(%d回) | Flawless acting (%d times) |
 | みんなの信用ゼロ | Zero Trust |
 | 手下じゃないのに %d回も一番票 | Innocent, but top-voted %d times |
-| %d回も手下だと思われた | Mistaken for the minion %d times |
+| 何回も手下だと思われた | Mistaken for the minion again and again |
 | 無実なのに %dラウンド疑われた | Innocent, suspected for %d rounds |
 | オオカミ少年 | The Boy Who Cried Wolf |
 | 「落ちてる!」がウソだった %d回 | Fake "It's there!" %d times |

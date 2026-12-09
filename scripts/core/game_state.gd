@@ -1929,20 +1929,19 @@ func _name_of(actor_id: int) -> String:
 func _start_mirage() -> void:
 	mirage_on = true
 	mirage_done = false
-	# ニセが現れるのは MIRAGE_LAPS 周のあいだ。蜃気楼そのものは(設定しだいで)ラウンドの最後まで
 	# ニセが現れるのは、鬼が MIRAGE_FAKE_AFTER_LAPS 周以上歩いてから、さらに MIRAGE_FAKE_WINDOW_LAPS 周のあいだ
 	_mirage_fake_earliest = oni_angle + GameConfig.MIRAGE_FAKE_AFTER_LAPS * TAU
 	var fake_until := _mirage_fake_earliest + GameConfig.MIRAGE_FAKE_WINDOW_LAPS * TAU
-	_mirage_end_angle = INF if GameConfig.MIRAGE_UNTIL_ROUND_END else maxf(oni_angle + GameConfig.MIRAGE_LAPS * TAU, fake_until)
+	# (蜃気楼そのものは、晴れるまでラウンドの最後まで)
+	_mirage_end_angle = INF
 	mirage_replay = {"start": oni_angle, "end": fake_until, "fakes": [], "real": {}, "stamps": [], "cleared": {}}
-	# 本物が見える人(鬼以外からランダム)
+	# 本物が見える人(真実チーム): 鬼以外を、この試合の乱数で半々に分ける(奇数なら蜃気楼チームが1人多い)
 	var others := []
 	for a in actors:
 		if a.id != oni_id and a.role == Role.SEATED:
 			others.append(a.id)
-	var n_true := GameConfig.MIRAGE_TRUE_SMALL if others.size() <= 4 else GameConfig.MIRAGE_TRUE_VIEWERS
-	others.shuffle()
-	mirage_true = others.slice(0, mini(n_true, others.size()))
+	_shuffle(others)
+	mirage_true = others.slice(0, mirage_true_count(others.size()))
 	if test_mode and _test_me in others:
 		# テスト: 自分を「本物が見える人」/「蜃気楼チーム」にする
 		if test_mirage == "real" and not (_test_me in mirage_true):
@@ -1957,10 +1956,9 @@ func _start_mirage() -> void:
 	var team := others.size() - mirage_true.size()
 	var spots := GameConfig.MIRAGE_FAKE_SPOTS_BIG if team >= GameConfig.MIRAGE_TWO_SPOTS_MIN else GameConfig.MIRAGE_FAKE_SPOTS
 	# ニセは本物より先に出す(あとから出ると、先に落ちた方が本物だとすぐわかる)。
-	# ボットの鬼は落とす角度が決まっているので、その手前で通る席から選ぶ。手前に席がなければ、落としたすぐあと(_mirage_after_real_drop)
+	# (前は本物を落とす角度の手前の席だけから選んでいたので、候補が1席しかないことが多く、いつも同じ席に出ていた。
+	#  いまは窓の中の席全部から、この試合の乱数で選ぶ。蜃気楼チームには本物の落ちる音は聞こえないので、本物のあとに出てもよい)
 	var limit := fake_until
-	if drop_angle != INF:
-		limit = minf(limit, drop_angle - 0.05)
 	var cands := []
 	for i in _occupied_seats():
 		if i == drop_target_seat:
@@ -1970,7 +1968,7 @@ func _start_mirage() -> void:
 			ang += TAU
 		if ang < limit:
 			cands.append({"seat": i, "angle": ang})
-	cands.shuffle()
+	_shuffle(cands)
 	if test_mode and test_mirage == "fakeseat" and _test_me >= 0:
 		# テスト: 自分の席にニセを出す(本物は自分には落とさない)
 		var me := get_actor(_test_me)
@@ -2001,14 +1999,9 @@ func _tick_mirage() -> void:
 		_end_mirage()
 		return
 	if phase == Phase.CHASE:
-		# 追いかけっこ: ラウンドの最後まで続ける設定なら、そのまま(ニセも見えたまま)
-		if not GameConfig.MIRAGE_UNTIL_ROUND_END:
-			_end_mirage()
-			return
-		# まだ出ていないニセは、いま出す(チームには本物の音が聞こえていないので、何もないところから走り出したように見えないように)
-		for p in _mirage_plan:
-			_show_mirage_fake(int(p["seat"]))
-		_mirage_plan = []
+		# 本物で振り向いて追いかけっこが始まった: 蜃気楼が晴れる(ニセが残ったままだと変に見えるので)
+		var ch := get_actor(chaser_id)
+		_clear_mirage(chaser_id, ch.home_seat if ch else -1, "chase")
 		return
 	for p in _mirage_plan.duplicate():
 		if oni_angle >= float(p["angle"]):
@@ -2034,14 +2027,15 @@ func _show_mirage_fake(seat: int) -> void:
 			"weight": item_weight(), "not_for": mirage_true + [oni_id]})
 
 
-## 蜃気楼が晴れる(ニセを信じたお手つき)。ここからはふつうのラウンド: 全員に本物が見える
-func _clear_mirage(actor_id: int, seat: int) -> void:
+## 蜃気楼が晴れる。ここからはふつうのラウンド: 全員に本物が見える
+## reason: "otetsuki"(ニセを信じたお手つき)/"chase"(本物で振り向いて追いかけっこが始まった)
+func _clear_mirage(actor_id: int, seat: int, reason: String = "otetsuki") -> void:
 	mirage_cleared_by = actor_id
 	_mirage_plan = []
 	if not mirage_replay.is_empty():
-		mirage_replay["cleared"] = {"actor": actor_id, "seat": seat, "angle": oni_angle, "name": _name_of(actor_id)}
+		mirage_replay["cleared"] = {"actor": actor_id, "seat": seat, "angle": oni_angle, "name": _name_of(actor_id), "reason": reason}
 	_end_mirage()
-	events.append({"type": "mirage_clear", "actor": actor_id})
+	events.append({"type": "mirage_clear", "actor": actor_id, "reason": reason})
 
 
 func _end_mirage() -> void:
@@ -2055,24 +2049,35 @@ func _end_mirage() -> void:
 	events.append({"type": "mirage_end"})
 
 
-## 本物が先に落ちたとき: まだ出ていないニセを、落とした席のすぐ次から通る席に出し直す(鬼がいるところで鳴るように)
+## 本物が先に落ちたとき: まだ出ていないニセのうち、本物と同じ席のものだけ別の席に選び直す(ほかの予定はそのまま。いつも同じ席にならないように)
 func _mirage_after_real_drop() -> void:
-	var left := _mirage_spots - mirage_fakes_shown.size()
-	if left <= 0:
-		_mirage_plan = []
+	var before := _mirage_plan.size()
+	_mirage_plan = _mirage_plan.filter(func(p): return int(p["seat"]) != drop_target_seat)
+	if _mirage_plan.size() == before:
 		return
-	_mirage_plan = []
+	# (やめた分は、まだ通っていない別の席から、この試合の乱数で選び直す。半周たってから)
 	var step := TAU / seat_count
-	# (半周たつ前に本物が落ちたら、半周たってから。どちらにしても本物を落とした席より先)
-	var k0 := maxi(1, ceili((_mirage_fake_earliest - drop_angle) / step - 0.001))
-	for k in range(k0, k0 + seat_count):
-		if _mirage_plan.size() >= left:
-			break
-		var ang := drop_angle + step * k
+	var from := maxf(_mirage_fake_earliest, oni_angle + 0.01)
+	var cands := []
+	for k in seat_count:
+		var ang := from + step * float(k)
 		var seat := _seat_at_angle(ang)
 		if seat == drop_target_seat or seat in mirage_fakes_shown or get_actor_at_seat(seat) == null:
 			continue
-		_mirage_plan.append({"seat": seat, "angle": ang - 0.001})
+		var sa := seat_angle(seat)
+		while sa < from:
+			sa += TAU
+		cands.append({"seat": seat, "angle": sa})
+	_shuffle(cands)
+	while _mirage_plan.size() < before and not cands.is_empty():
+		_mirage_plan.append(cands.pop_back())
+
+
+## 本物が見える人(真実チーム)の数: 鬼以外 n 人のうち MIRAGE_TRUE_RATIO(切り捨て)。2人以上いれば、どちらのチームも1人以上
+static func mirage_true_count(n: int) -> int:
+	if n <= 1:
+		return 0
+	return clampi(floori(n * GameConfig.MIRAGE_TRUE_RATIO), 1, n - 1)
 
 
 ## 蜃気楼チーム(鬼と本物が見える人のほか、全員)

@@ -391,16 +391,10 @@ EN = {
     "いたずらっ子!": "Prankster!",
     "ドクン…うしろを鬼が通っている!": "Thump... the oni is right behind you!",
     "ドック": "Ba-",
-    "蜃気楼のしょうたい!": "The Mirage Revealed!",
     "蜃気楼チーム": "Mirage team",
-    "真実チーム": "Truth team",
-    "再現VTR": "Replay",
-    "%sから見ると…": "As %s saw it…",
-    "でも実際は…?!": "But actually…?!",
-    "落ちてなーい!?": "Nothing there!?",
-    "本物はこっち!": "The real one is here!",
-    "だまされた〜": "I got fooled~",
-    "本当は落としていなかった!": "Nothing was really dropped!",
+    "蜃気楼で落とされた人は…": "The mirage \"dropped\" behind…",
+    "蜃気楼を見ていたのは…?!": "Who was seeing the mirage…?!",
+    "%s!": "%s!",
     "・": " / ",
     "鬼やりたい!🙋": "I want to be oni!🙋",
     "あまのじゃく": "Topsy-Turvy",
@@ -549,7 +543,7 @@ EN = {
     "だれにも疑われない名演技(%d回)": "Flawless acting (%d times)",
     "みんなの信用ゼロ": "Zero Trust",
     "手下じゃないのに %d回も一番票": "Innocent, but top-voted %d times",
-    "%d回も手下だと思われた": "Mistaken for the minion %d times",
+    "何回も手下だと思われた": "Mistaken for the minion again and again",
     "無実なのに %dラウンド疑われた": "Innocent, suspected for %d rounds",
     "オオカミ少年": "The Boy Who Cried Wolf",
     "「落ちてる!」がウソだった %d回": "Fake \"It's there!\" %d times",
@@ -736,7 +730,8 @@ EN = {
     "わすれものを しない": "Don't forget your things",
 }
 # 訳さない(元の文のまま出す)もの: 人の名前の例、書道の字(絵として飾る)、内部で使う目印
-KEEP = {"あおい", "友", "夢", "花", "向き:", "表情:", "ポーズ:", "カメラ:"}
+KEEP = {"あおい", "友", "夢", "花", "向き:", "表情:", "ポーズ:", "カメラ:",
+        "何回も", "回も", "票も", "人も", "ラウンドも", "回とも"}
 
 JA_OVERRIDE = {"HOW_TO_PLAY": HOW_TO_PLAY_JA, "スタンプ:セーフ!": "セーフ!"}
 
