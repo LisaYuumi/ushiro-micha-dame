@@ -1611,6 +1611,109 @@ func _test_mirage() -> void:
 			"蜃気楼: ラウンドが終わったら、本物が全員に見える(ネタばらしの記録も確定)")
 
 
+## 蜃気楼が晴れるとき: ニセの席の人が振り向いてお手つき(蜃気楼チームでも真実チームでも)/本物で追いかけっこ。
+## 関係のない席の人のお手つきでは晴れない。テストメニューの「ニセの落とし物の席の人」(自分)でも晴れる
+func _test_mirage_clear_cases() -> void:
+	var tries := {"team": 0, "true": 0}
+	var ok := {"team": 0, "true": 0}
+	var other_tries := 0
+	var other_ok := 0
+	var chase_tries := 0
+	var chase_ok := 0
+	for seed in range(500, 530):
+		var s := _mirage_until_fake(seed)
+		if s == null:
+			continue
+		var t := s.get_actor_at_seat(int(s.mirage_fakes_shown[0]))
+		if t == null or t.role != GameState.Role.SEATED:
+			continue
+		# まず、関係のない席の人(ニセの席でも本物の席でもない)がお手つき: 晴れない
+		for a in s.actors:
+			if a.role == GameState.Role.SEATED and a.id != t.id and a.seat_index != s.drop_target_seat \
+					and not (a.seat_index in s.mirage_fakes_shown) and not s.has_handkerchief_behind(a):
+				other_tries += 1
+				s.set_looking_back(a.id, true)
+				if not s.mirage_done and s.mirage_cleared_by < 0:
+					other_ok += 1
+				break
+		var kind := "true" if t.id in s.mirage_true else "team"
+		tries[kind] += 1
+		s.set_looking_back(t.id, true)
+		var evs := s.take_events()
+		if s.mirage_done and s.mirage_cleared_by == t.id and _has(evs, "mirage_clear") and s.mirage_sees_real(s.mirage_true[0]) \
+				and s.snapshot(t.id)["mirage_fakes"].is_empty() and str(s.mirage_replay["cleared"].get("reason", "")) == "otetsuki":
+			ok[kind] += 1
+		# 本物で追いかけっこ(別の試合で): 晴れる
+		var c := _mirage_until_fake(seed)
+		if c == null:
+			continue
+		for k in 4000:
+			if c.handkerchief_on_floor:
+				break
+			c.tick(0.05)
+			c.take_events()
+		var tg := c.get_actor_at_seat(c.drop_target_seat)
+		if c.handkerchief_on_floor and tg and not c.mirage_done:
+			chase_tries += 1
+			c.pick_up(tg.id)
+			c.tick(0.05)
+			if c.chaser_id == tg.id and c.mirage_done and c.mirage_cleared_by == tg.id \
+					and str(c.mirage_replay["cleared"].get("reason", "")) == "chase":
+				chase_ok += 1
+	print("  mirage clear: ニセの席の人(蜃気楼チーム) %d/%d・(真実チーム) %d/%d・関係ない人で晴れない %d/%d・追いかけっこ %d/%d" % [
+			ok["team"], tries["team"], ok["true"], tries["true"], other_ok, other_tries, chase_ok, chase_tries])
+	_check(tries["team"] > 0 and ok["team"] == tries["team"], "蜃気楼: ニセの席の人(蜃気楼チーム)が振り向いてお手つきしたら晴れる")
+	_check(tries["true"] > 0 and ok["true"] == tries["true"], "蜃気楼: ニセの席の人が真実チームでも、振り向いてお手つきしたら晴れる")
+	_check(other_tries > 0 and other_ok == other_tries, "蜃気楼: 関係のない席の人のお手つきでは晴れない")
+	_check(chase_tries > 0 and chase_ok == chase_tries, "蜃気楼: 本物で追いかけっこが始まったら晴れる")
+	# テストメニューの「ニセの落とし物の席の人」: 自分の席にニセ → 「落ちてる!」と言われて振り向くと晴れる
+	var m := GameState.new()
+	m.stage = "beach"
+	m.test_mode = true
+	m.test_event = "mirage"
+	m.test_role = "normal"
+	m.test_mirage = "fakeseat"
+	m.rounds_per_match = 1
+	m.start_match(77, false, 7, "me")
+	var me := m.get_local_player()
+	var sent := false
+	for k in 6000:
+		m.tick(0.05)
+		m.take_events()
+		if me.seat_index in m.mirage_fakes_shown:
+			for a in m.actors:
+				if a.id != me.id and a.id != m.oni_id and a.role == GameState.Role.SEATED and not (a.id in m.mirage_true) \
+						and m.stamp_block_reason(a.id, me.id) == "":
+					m.send_stamp(a.id, me.id, Stamps.DROPPED)
+					sent = true
+					break
+			break
+	m.set_looking_back(me.id, true)
+	_check(sent and m.mirage_done and m.mirage_cleared_by == me.id and _has(m.take_events(), "mirage_clear"),
+			"蜃気楼(テストメニュー): ニセの席の自分が「落ちてる!」で振り向いたら晴れる")
+
+
+## 蜃気楼の試合を始めて、最初のニセが出るまで進める(出なければ null)
+func _mirage_until_fake(seed: int) -> GameState:
+	var s := GameState.new()
+	s.stage = "beach"
+	s.start_match(seed)
+	s.event_kind = "mirage"
+	s.event_round = s.round_index
+	s.restart_round()
+	s.take_events()
+	for k in 6000:
+		s.tick(0.05)
+		s.take_events()
+		if not s.mirage_fakes_shown.is_empty() or s.mirage_done:
+			break
+		if s.phase != GameState.Phase.WALKING and s.phase != GameState.Phase.DROPPED:
+			break
+	if s.mirage_fakes_shown.is_empty() or s.mirage_done:
+		return null
+	return s
+
+
 ## ランダムになっているか: 種(シード)を変えて何回も始めると、ニセの席・チームの分け方・本物の席が毎回同じにならない
 func _test_mirage_random() -> void:
 	var fake_counts := {}
@@ -1799,6 +1902,7 @@ func _test_blackout() -> void:
 	_test_mirage()
 	_test_mirage_early_drop()
 	_test_mirage_random()
+	_test_mirage_clear_cases()
 	_test_mirage_clear()
 	_test_castle()
 	# 停電するラウンドでは、ラウンドの途中でとつぜん停電する。拾って追いかけっこになったら電気がつく

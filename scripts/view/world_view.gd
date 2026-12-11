@@ -225,6 +225,7 @@ func build(state: GameState) -> void:
 	_vote_item_top = Vector3.INF
 	_vote_focus = -1
 	_vote_eye = -1
+	_vote_front_on = false
 	_prank_scene = false
 	_t_state = ""
 	_shake_left = 0.0
@@ -2769,6 +2770,7 @@ func set_vote_view(on: bool, state: GameState = null) -> void:
 	_vote_cam_at = -100000
 	_vote_focus = -1
 	_vote_pair = []
+	_vote_front_on = false
 	if _vote_eye >= 0:
 		set_vote_eye(-1)
 	if not on:
@@ -2861,6 +2863,54 @@ func set_vote_eye(id: int, look_at_id: int = -1, turn: float = 0.0, look_h: floa
 var _vote_eye_h := 1.1
 
 
+## 回想の中: 正面からのカメラ(蜃気楼のネタばらしの「蜃気楼を見ていたのは…?!」。表彰台の場面のような構図)。
+## on = false で投票のカメラに戻す。どちらも time 秒でなめらかに動く
+var _vote_front_on := false
+var _vote_front := Transform3D.IDENTITY
+
+
+func set_vote_front_cam(on: bool, t: Transform3D = Transform3D.IDENTITY, time: float = 0.5) -> void:
+	if on == _vote_front_on and t == _vote_front:
+		return
+	_vote_front_on = on
+	_vote_front = t
+	_start_cam_blend(time)
+
+
+## 正面からのカメラの位置: center のまわりに横に並んだ width(m)の人たちを、face_dir の向き(水平)から見る。
+## 足もとの名札から頭の上までが入り、表彰台の場面と同じくらいの大きさに映る距離
+func front_cam_transform(center: Vector3, face_dir: Vector3, width: float) -> Transform3D:
+	var vp := get_viewport().get_visible_rect().size
+	var aspect := vp.x / maxf(vp.y, 1.0)
+	var vfov := deg_to_rad(_top_cam.fov if _top_cam else 55.0)
+	var hfov := 2.0 * atan(tan(vfov / 2.0) * aspect)
+	var dir := Vector3(face_dir.x, 0.0, face_dir.z).normalized()
+	# (足もとの名札から頭の上と見出しの分までを、画面の高さの約8割に)
+	var need_h := FRONT_CAM_SUBJECT_H / 0.8
+	var dist := maxf(need_h / (2.0 * tan(vfov / 2.0)), (width + 1.2) / (2.0 * tan(hfov / 2.0)))
+	var look := center + Vector3(0, FRONT_CAM_LOOK_H, 0)
+	var pos := look - dir * dist + Vector3(0, dist * FRONT_CAM_RISE, 0)
+	return Transform3D.IDENTITY.translated(pos).looking_at(look, Vector3.UP)
+
+
+## 正面からのカメラ: 映す高さ(m)・見る高さ(m)・少し上から見る分(距離あたり)
+const FRONT_CAM_SUBJECT_H := 2.9
+const FRONT_CAM_LOOK_H := 0.95
+const FRONT_CAM_RISE := 0.12
+
+
+## 回想の中: この人たちだけ映す(ほかの人と足もとの影を隠す)。[] で全員に戻す
+func set_actors_only(ids: Array) -> void:
+	for id in _actor_nodes:
+		var show: bool = ids.is_empty() or id in ids
+		var n := _actor_nodes[id] as Node3D
+		if n and is_instance_valid(n) and not n.get_meta("cam_hid", false):
+			n.visible = show
+		var blob: MeshInstance3D = _blobs.get(id)
+		if blob and is_instance_valid(blob):
+			blob.visible = show
+
+
 ## 回想の中: その人を立たせて、その場所・向き・姿勢("idle" / "walk")に置く(蜃気楼のネタばらしで、蜃気楼チームが前に並ぶ)
 func set_prank_lineup(id: int, pos: Vector3, yaw: float, pose: String = "idle") -> void:
 	if _vote_scene.has(id):
@@ -2928,10 +2978,13 @@ func _update_vote_view(state: GameState, delta: float) -> void:
 			eye_t = _blend_from.interpolate_with(eye_t, ek)
 		_top_cam.global_transform = eye_t
 		return
-	if _vote_pair.size() == 2:
-		want = _vote_pair_transform(int(_vote_pair[0]), int(_vote_pair[1]), want)
-	if _vote_focus >= 0:
-		want = _vote_focus_transform(_vote_focus, want)
+	if _vote_front_on:
+		want = _vote_front
+	else:
+		if _vote_pair.size() == 2:
+			want = _vote_pair_transform(int(_vote_pair[0]), int(_vote_pair[1]), want)
+		if _vote_focus >= 0:
+			want = _vote_focus_transform(_vote_focus, want)
 	# (ねらいが変わったら、その時のカメラから決まった時間でなめらかに動く。動き終わったらぴたりと止める)
 	if _blend_k < 1.0:
 		_blend_k = minf(_blend_k + delta / _blend_time, 1.0)

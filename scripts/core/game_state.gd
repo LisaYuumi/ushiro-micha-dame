@@ -907,8 +907,9 @@ func set_looking_back(actor_id: int, value: bool) -> void:
 			# 蜃気楼を信じた言葉で振り向いた
 			if st.get("mirage", false):
 				_stat(actor_id, "mirage_fooled")
-		# ニセの席の人がニセを信じて振り向いてお手つき: 蜃気楼が晴れる
-		var clears := mirage_on and not mirage_done and a.seat_index in mirage_fakes_shown and not mirage_sees_real(actor_id)
+		# ニセの席の人が振り向いてお手つき: 蜃気楼が晴れる(ニセは蜃気楼チームにしか見えないが、その席の人が
+		#  真実チームでも、まわりの「落ちてる!」= ニセを信じて振り向いたので晴れる。前は真実チームの人だと晴れなかった)
+		var clears := mirage_on and not mirage_done and a.seat_index in mirage_fakes_shown
 		var clear_seat := a.seat_index
 		# 1回でもお手つきしたら、輪から抜けて真ん中で体育座り(このラウンドは0点)
 		_go_out(a)

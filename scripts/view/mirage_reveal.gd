@@ -1,13 +1,14 @@
 class_name MirageReveal
 extends CanvasLayer
-## 蜃気楼のネタばらし: 輪の全体が見える上からの1つの構図(投票の画面のカメラのまま。ネタばらしの間は動かさない)で、1つずつ順番に見せる。
+## 蜃気楼のネタばらし: 前半は輪の全体が見える上からの構図(投票の画面のカメラのまま)、後半は表彰台のような正面からの構図。
 ## 蜃気楼のラウンドの投票の結果の画面を「次へ」で閉じたあと、順位の一覧の前に(いたずらっ子の回想と同じ流れ・同じ待ち方)。
 ## 1. 見出し「蜃気楼で落とされた人は…」を、中央にカードで大きく出してから左上へ(HeadingCard)
 ## 2. ニセの落とし物が見えていた席の人のうしろに、ニセの落とし物をゆらゆらさせて出す
 ## 3. その人の足もとがパッと光って(スポットライト)、頭の上に大きく名前(「dog!」)。ニセが2つなら1人ずつ
-## 4. 見出し「蜃気楼を見ていたのは…?!」を、中央にカードで出してから左上へ
-## 5. 表彰台の場面のように、蜃気楼チームの人だけが輪のまん中の手前に歩いて並ぶ(カメラのほうを向いて、ちょっと残念そうな顔)。
-##    真実チームの人と鬼は並ばない(座ったまま・立ったまま)。全員に名札(鬼は「(鬼)」つきで赤)
+## 4. 見出し「蜃気楼を見ていたのは…?!」を、中央にカードで出してから左上へ。カードが出たら、カメラを
+##    試合終了の表彰台の場面のような正面からの構図へ FRONT_CAM_TIME 秒でなめらかに切りかえる
+## 5. 蜃気楼チームの人だけが横1列に、正面(カメラ)を向いて立つ(表彰台の場面と同じくらいの大きさ。ちょっと残念そうな顔)。
+##    真実チームの人と鬼は並ばず、画面に映さない(隠す)。並んだ人の足もとに名札
 ## 6. 止まって「次へ ▶」を待つ。「スキップ ▶▶」でいつでも全部とばす(どちらも自分の画面だけ。ボタンは右下)
 ## 終わったら finished(オンラインでは、全員が見終わるか PRANK_REVEAL_WAIT_MAX 秒たったら、ルールを動かす人が次へ進める)
 ## (前の「再現VTR」(目線のカメラ)と、全員が1列に並ぶチーム分けはやめた。カメラが近すぎて分かりにくかった)
@@ -21,15 +22,11 @@ const T_SHELL := 0.2
 const T_SPOT := 1.0
 const SPOT_GAP := 1.7
 const T_AFTER_SPOT := 1.2
-## 蜃気楼チームが歩いて並ぶ時間(秒)と、並ぶ間隔・輪のまん中から手前へ出る距離(m)
-const WALK_TIME := 1.3
-const LINE_SPACING := 0.85
-const LINE_FRONT := 0.35
-## 並んだ人の名札のあいだ(ピクセル)・並ぶ列の幅の上限(m。輪の内側(席のない所)に収まる幅)
-const LINE_TAG_GAP := 14.0
-const LINE_MAX_W := 3.4
-const LINE_MAX_SP := 1.0
-const LINE_ZIG := 0.55
+## 正面からのカメラへ切りかえる時間(秒)・並ぶ間隔(m)・名札どうしのあいだ(ピクセル)・並び終わってから「次へ」までの間(秒)
+const FRONT_CAM_TIME := 0.5
+const LINE_SPACING := 0.95
+const LINE_TAG_GAP := 12.0
+const T_AFTER_LINE := 0.3
 const SPOT_COLOR := Color(1.0, 0.93, 0.5)
 
 var _state: GameState
@@ -47,8 +44,6 @@ var _team: Array = []
 var _spot_k := 0
 var _spots: Array = []
 var _names: Array = []
-## 並ぶ人: id -> {"from", "to", "yaw"}
-var _walk := {}
 
 var _card: HeadingCard
 var _skip: Button
@@ -197,7 +192,6 @@ func _on_card_settled() -> void:
 		_step = 1
 	elif _step == 2:
 		_step = 3
-		_start_walk()
 
 
 func _process(delta: float) -> void:
@@ -208,7 +202,8 @@ func _process(delta: float) -> void:
 		1:
 			_run_fakes()
 		3:
-			_run_walk()
+			if _t >= T_AFTER_LINE:
+				_wait_next()
 	_update_shells()
 	_layout()
 
@@ -298,72 +293,64 @@ func _glow_mat(alpha: float) -> StandardMaterial3D:
 	return m
 
 
-## 見出し2「蜃気楼を見ていたのは…?!」(スポットライトと名前は消す。ニセはそのまま)
+## 見出し2「蜃気楼を見ていたのは…?!」: スポットライト・名前・ニセを消して、正面からの構図に切りかえ、蜃気楼チームだけを並べる
 func _start_team() -> void:
 	_step = 2
 	_t = 0.0
-	for s in _spots:
-		if is_instance_valid(s):
-			(s as Node3D).queue_free()
-	_spots.clear()
+	_free_3d()
 	for l in _names:
 		(l as Control).queue_free()
 	_names.clear()
 	_card.set_title(tr("蜃気楼を見ていたのは…?!"))
 	_card.play_intro()
+	_line_up()
 
 
-## 蜃気楼チームだけが、輪のまん中の手前(カメラのほう)へ歩いて1列に並ぶ
-func _start_walk() -> void:
+## 蜃気楼チームだけが横1列に、正面(カメラ)を向いて立つ。ほかの人(真実チーム・鬼)は隠す。
+## カメラは、今の投票のカメラと同じ横の向きから、表彰台の場面のような正面の構図へ
+func _line_up() -> void:
 	var cam := get_viewport().get_camera_3d()
 	if _view == null or cam == null or _team.is_empty():
-		_wait_next()
 		return
 	var f := -cam.global_transform.basis.z
-	var fh := Vector3(f.x, 0.0, f.z).normalized()
-	var rh := cam.global_transform.basis.x
-	rh = Vector3(rh.x, 0.0, rh.z).normalized()
-	var center := -fh * LINE_FRONT
+	var fh := Vector3(f.x, 0.0, f.z).normalized() if Vector2(f.x, f.z).length() > 0.01 else Vector3(0, 0, -1)
+	var rh := Vector3(-fh.z, 0.0, fh.x)
 	var n := _team.size()
-	# 間隔: 輪の内側(席のない所)に収まるように狭め(LINE_SPACING〜LINE_MAX_SP)。名札が入りきらないときは、
-	# 1人おきに少し手前(LINE_ZIG)に立たせて、名札を上下にずらす(列は表彰台のように、ジグザグの2段)
+	# 間隔: 名札どうしが重ならない幅(正面のカメラでの 1m のピクセルで決める。広すぎるときは LINE_SPACING の1.6倍まで)
 	var tag_w := 0.0
 	for id in _team:
 		tag_w = maxf(tag_w, (_tags[int(id)] as Control).get_combined_minimum_size().x if _tags.has(int(id)) else 120.0)
-	var px_per_m := (cam.unproject_position(center + rh) - cam.unproject_position(center)).length()
-	var sp := clampf((tag_w + LINE_TAG_GAP) / maxf(px_per_m, 1.0), LINE_SPACING, LINE_MAX_SP)
-	sp = minf(sp, LINE_MAX_W / maxf(n - 1, 1))
-	var zig := (tag_w + LINE_TAG_GAP) / maxf(px_per_m, 1.0) > sp
-	# (歩く道が交差しないように、画面の左にいる人から左に並べる)
+	var sp := LINE_SPACING
+	var center := Vector3.ZERO
+	var t := _view.front_cam_transform(center, fh, float(n - 1) * sp)
+	for k in 3:
+		var px := _px_per_m(t, center, rh)
+		sp = clampf((tag_w + LINE_TAG_GAP) / maxf(px, 1.0), LINE_SPACING, LINE_SPACING * 1.6)
+		t = _view.front_cam_transform(center, fh, float(n - 1) * sp)
+	# (画面の左にいた人から左に)
 	var order := _team.duplicate()
 	order.sort_custom(func(a, b): return _view.actor_point(int(a), 0.0).dot(rh) < _view.actor_point(int(b), 0.0).dot(rh))
 	var yaw := atan2(fh.x, fh.z)
 	var faces := {}
 	for i in n:
 		var id := int(order[i])
-		var to := center + rh * (float(i) - float(n - 1) * 0.5) * sp
-		if zig and i % 2 == 1:
-			to -= fh * LINE_ZIG
-		_walk[id] = {"from": _view.actor_point(id, 0.0), "to": to, "yaw": yaw}
+		_view.set_prank_lineup(id, center + rh * (float(i) - float(n - 1) * 0.5) * sp, yaw, "idle")
 		faces[id] = CharacterModel.LOSE
 	_view.set_reveal_faces(faces)
+	_view.set_actors_only(_team)
+	_view.set_vote_front_cam(true, t, FRONT_CAM_TIME)
+	for id in _tags:
+		if not (int(id) in _team):
+			(_tags[id] as Control).set_meta("off", true)
 	AudioDirector.sfx("vote_pon", -6.0)
 
 
-func _run_walk() -> void:
-	if _view == null:
-		return
-	var k := clampf(_t / WALK_TIME, 0.0, 1.0)
-	var e := k * k * (3.0 - 2.0 * k)
-	for id in _walk:
-		var w: Dictionary = _walk[id]
-		var from: Vector3 = w["from"]
-		var to: Vector3 = w["to"]
-		var d := to - from
-		var yaw: float = w["yaw"] if k >= 1.0 or d.length() < 0.05 else atan2(-d.x, -d.z)
-		_view.set_prank_lineup(int(id), from.lerp(to, e), yaw, "walk" if k < 1.0 else "idle")
-	if _t >= WALK_TIME + 0.4:
-		_wait_next()
+## カメラ t で、center の横 1m が画面で何ピクセルか
+func _px_per_m(t: Transform3D, center: Vector3, rh: Vector3) -> float:
+	var vp := _vp()
+	var vfov := deg_to_rad(get_viewport().get_camera_3d().fov)
+	var dist := t.origin.distance_to(center + Vector3(0, WorldView.FRONT_CAM_LOOK_H, 0))
+	return vp.y / (2.0 * dist * tan(vfov / 2.0)) * rh.length()
 
 
 func _wait_next() -> void:
@@ -385,7 +372,7 @@ func _layout() -> void:
 	for id in _tags:
 		var pill: Control = _tags[id]
 		var foot := _view.actor_point(int(id), 0.0)
-		if cam.is_position_behind(foot):
+		if pill.get_meta("off", false) or cam.is_position_behind(foot):
 			pill.visible = false
 			continue
 		pill.visible = true
@@ -513,6 +500,8 @@ func _restore_view() -> void:
 	if _view == null or not is_instance_valid(_view):
 		return
 	_view.set_reveal_faces({})
+	_view.set_actors_only([])
+	_view.set_vote_front_cam(false, Transform3D.IDENTITY, 0.0)
 	_view.set_prank_scene(false)
 	_view.set_vote_pair(-1)
 
