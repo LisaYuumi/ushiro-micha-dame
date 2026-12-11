@@ -281,6 +281,31 @@ func bone_world(bone: String) -> Transform3D:
 
 
 ## 名札を出す位置(世界の座標)
+## 頭のいちばん上(帽子などのきせかえもふくむ)。表彰台の順位の札をこの上に出す
+func top_point() -> Vector3:
+	var top := tag_anchor() - Vector3(0, 0.22, 0)
+	for root in [_acc_hat, _acc_root]:
+		if root == null or not is_instance_valid(root) or not (root as Node3D).is_inside_tree():
+			continue
+		for n in _visuals_under(root as Node3D):
+			var vi := n as VisualInstance3D
+			if not vi.is_visible_in_tree():
+				continue
+			var box: AABB = vi.global_transform * vi.get_aabb()
+			top.y = maxf(top.y, box.end.y)
+	return top
+
+
+func _visuals_under(n: Node3D) -> Array:
+	var out := []
+	if n is VisualInstance3D:
+		out.append(n)
+	for c in n.get_children():
+		if c is Node3D:
+			out.append_array(_visuals_under(c))
+	return out
+
+
 func tag_anchor() -> Vector3:
 	return _name_tag.global_position if _name_tag and _name_tag.is_inside_tree() else global_position + Vector3(0, 2.0, 0)
 

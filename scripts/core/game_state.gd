@@ -2075,6 +2075,21 @@ func _mirage_after_real_drop() -> void:
 
 
 ## 本物が見える人(真実チーム)の数: 鬼以外 n 人のうち MIRAGE_TRUE_RATIO(切り捨て)。2人以上いれば、どちらのチームも1人以上
+## 順位(どの画面もこれでそろえる): id -> 順位。同じ点数は同じ順位で、次の順位はつめる(1位・2位・2位・3位…)
+static func dense_ranks(scores: Dictionary) -> Dictionary:
+	var vals := []
+	for id in scores:
+		var v := int(scores[id])
+		if not (v in vals):
+			vals.append(v)
+	vals.sort()
+	vals.reverse()
+	var out := {}
+	for id in scores:
+		out[id] = vals.find(int(scores[id])) + 1
+	return out
+
+
 static func mirage_true_count(n: int) -> int:
 	if n <= 1:
 		return 0

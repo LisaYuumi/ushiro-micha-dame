@@ -3942,8 +3942,9 @@ func ceremony_gather(ranked: Array, places: Dictionary = {}) -> void:
 			var k := side
 			side += 1
 			var dir := -1.0 if k % 2 == 0 else 1.0
-			# (台より少しうしろ。台の前に入らないように)
-			var edge := maxf(absf(float(_podium_xs[1])), absf(float(_podium_xs[2]))) + 0.95
+			# (台より少しうしろ。広い台でも台のはしの外に立つ: 台の上の人と重ならない)
+			var g_side := 1 if dir < 0.0 else 2
+			var edge := absf(float(_podium_xs[g_side])) + _podium_width(g_side) * 0.5 + 0.6
 			targets[id] = Vector3(dir * (maxf(PODIUM_SIDE_X, edge) + float(k / 2) * PODIUM_SIDE_SPACING), 0.0, PHOTO_Z - 0.25)
 	_cer_move_all(targets, GATHER_TIME)
 	ceremony_view("podium")
@@ -3953,7 +3954,7 @@ func ceremony_gather(ranked: Array, places: Dictionary = {}) -> void:
 var _podium_groups: Array = [[], [], []]
 var _podium_xs: Array = PODIUM_XS.duplicate()
 ## 同じ台に並ぶ人の間隔(m)と、1人分の台の幅
-const PODIUM_SLOT := 0.6
+const PODIUM_SLOT := 1.0
 const PODIUM_W := 0.84
 
 
@@ -3966,6 +3967,22 @@ func _podium_width(g: int) -> float:
 func _podium_layout() -> Array:
 	var w0 := _podium_width(0)
 	return [0.0, -(w0 + _podium_width(1)) * 0.5 - 0.06, (w0 + _podium_width(2)) * 0.5 + 0.06]
+
+
+## 表彰台(3つの台)の横はしからはしまでの幅(m)
+func _podium_span() -> float:
+	var left := float(_podium_xs[1]) - _podium_width(1) * 0.5
+	var right := float(_podium_xs[2]) + _podium_width(2) * 0.5
+	return right - left
+
+
+## 表彰台のカメラの距離の倍率: 同じ順位の人が多くて台が広いときは、台がはしまで入るように少し引く(ふつうは1)
+func _podium_cam_scale() -> float:
+	var vp := get_viewport().get_visible_rect().size
+	var aspect := vp.x / maxf(vp.y, 1.0)
+	var hfov := 2.0 * atan(tan(deg_to_rad(42.0) / 2.0) * aspect)
+	var need := (_podium_span() + 1.4) / 2.0 / tan(hfov / 2.0)
+	return maxf(1.0, need / 6.0)
 
 
 func _podium_index(id: int) -> int:
@@ -4169,6 +4186,9 @@ func _build_award_podium(count: int, at: Vector3 = Vector3.ZERO) -> void:
 	add_child(_cer_props)
 	var colors := [Color("E0A820"), Color("A8B4C0"), Color("C0794A")]
 	for i in count:
+		# (乗る人がいない台は作らない。順位はつめるので、空になるのは点数が2通り以下のときだけ)
+		if count == 3 and (_podium_groups[i] as Array).is_empty():
+			continue
 		var h: float = PHOTO_PODIUM_HEIGHT if count == 1 else PODIUM_HEIGHTS[i]
 		var pos := Vector3(at.x, 0.0, at.z) if count == 1 else Vector3(float(_podium_xs[i]), 0.0, PHOTO_Z)
 		var bm := BoxMesh.new()
@@ -4215,10 +4235,12 @@ func _cer_cam_transform(kind: String) -> Transform3D:
 	match kind:
 		"podium":
 			var c := Vector3(0, 1.0, PHOTO_Z)
-			want = Transform3D.IDENTITY.translated(c + Vector3(0, 0.8, 6.0)).looking_at(c + Vector3(0, 0.15, 0), Vector3.UP)
+			var k := _podium_cam_scale()
+			want = Transform3D.IDENTITY.translated(c + Vector3(0, 0.8 * k, 6.0 * k)).looking_at(c + Vector3(0, 0.15, 0), Vector3.UP)
 		"wide":
 			var c := Vector3(0, 1.0, PHOTO_Z)
-			want = Transform3D.IDENTITY.translated(c + Vector3(0, 1.1, 6.6)).looking_at(c, Vector3.UP)
+			var k := _podium_cam_scale()
+			want = Transform3D.IDENTITY.translated(c + Vector3(0, 1.1 * k, 6.6 * k)).looking_at(c, Vector3.UP)
 		"focus":
 			var node: Node3D = _actor_nodes.get(_cer_focus_id)
 			if node:
@@ -4275,6 +4297,14 @@ func actor_point(id: int, height: float) -> Vector3:
 
 
 ## その人の頭のてっぺんのすぐ上(座っていても立っていても。頭の上の吹き出しの場所)
+## 頭のいちばん上(帽子などのきせかえもふくむ)の少し上。表彰台の順位の札をこの上に出す
+func actor_top_point(id: int) -> Vector3:
+	var m := _actor_nodes.get(id) as CharacterModel
+	if m == null:
+		return actor_point(id, 2.1)
+	return m.top_point() + Vector3(0, 0.06, 0)
+
+
 func actor_head_point(id: int) -> Vector3:
 	var m := _actor_nodes.get(id) as CharacterModel
 	if m == null:

@@ -701,19 +701,17 @@ func _make_titles() -> Dictionary:
 		sc[a.id] = rng.randi_range(0, 14)
 	ids.sort_custom(func(x, y): return sc[x] > sc[y])
 	var rows := []
-	var rank := 0
-	var prev := -1
+	var ranks := GameState.dense_ranks(sc)
 	for i in ids.size():
 		var a := _state.get_actor(ids[i])
-		if sc[ids[i]] != prev:
-			rank = i + 1
-			prev = sc[ids[i]]
+		var rank: int = ranks[ids[i]]
 		rows.append({
 			"title_id": a.id,
 			"name": Profile.player_name if a.id == _state.local_player_id else Locale.actor_name(a.display_name),
 			"color": a.color,
 			"score": sc[a.id],
 			"mark": "★" if rank == 1 else tr("%d位") % rank,
+			"place": rank,
 			"me": false,
 		})
 	return {"rows": rows, "titles": Titles.sample(ids, _stage, rng)}

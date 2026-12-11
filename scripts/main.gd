@@ -1229,14 +1229,10 @@ func _show_match_result() -> void:
 	var ids := state.scores.keys()
 	ids.sort_custom(func(a, b): return state.scores[a] > state.scores[b])
 	var rows := []
-	var rank := 0
-	var prev := INF
+	var ranks := GameState.dense_ranks(state.scores)
 	var top_name := ""
 	for i in ids.size():
-		var sc: int = state.scores[ids[i]]
-		if sc != prev:
-			rank = i + 1
-			prev = sc
+		var rank: int = ranks[ids[i]]
 		if rank == 1 and top_name == "":
 			top_name = _name(ids[i])
 		var row := _score_row_for(ids[i], state.scores, false)
@@ -1448,17 +1444,12 @@ func _on_heart_started() -> void:
 
 # --- 点数は「必要な場面だけ」(GameConfig.SHOW_*)。全員の点数を常に出すことはしない ---
 
-## 順位(同じ点なら同じ順位): id -> 順位
+## 順位(同じ点なら同じ順位、次の順位はつめる。GameState.dense_ranks): id -> 順位
 func _ranks_of(scores: Dictionary) -> Dictionary:
-	var out := {}
+	var sc := {}
 	for a in state.actors:
-		var mine := int(scores.get(a.id, 0))
-		var r := 1
-		for b in state.actors:
-			if int(scores.get(b.id, 0)) > mine:
-				r += 1
-		out[a.id] = r
-	return out
+		sc[a.id] = int(scores.get(a.id, 0))
+	return GameState.dense_ranks(sc)
 
 
 ## ラウンドの合間: 順位と点数の一覧を少しだけ(前のラウンドから上がった人↑・下がった人↓)。最初のラウンドとチュートリアルでは出さない

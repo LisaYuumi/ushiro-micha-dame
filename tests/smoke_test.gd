@@ -61,6 +61,7 @@ func _initialize() -> void:
 	_test_amanojaku()
 	_test_match_scores_and_end()
 	_test_titles()
+	_test_dense_ranks()
 	_test_heavier_items_slow_the_chaser()
 	_test_banana_rules()
 	_test_banana_can_be_dodged()
@@ -818,6 +819,15 @@ func _test_drop_happens_for_every_seed() -> void:
 
 
 ## 称号: 1人1つ・同じ称号は1つ・最大3つ。優先の称号・オチ・同じ称号が続かない工夫・理由の文のちがい
+## 順位: 同じ点数は同じ順位で、次の順位はつめる(1位・2位・2位・3位…)。表彰台・4位からの一覧・称号・記念写真で同じ
+func _test_dense_ranks() -> void:
+	var r := GameState.dense_ranks({0: 10, 1: 7, 2: 7, 3: 5, 4: 3, 5: 3, 6: 0})
+	_check(r[0] == 1 and r[1] == 2 and r[2] == 2 and r[3] == 3 and r[4] == 4 and r[5] == 4 and r[6] == 5,
+			"順位: 同点は同じ順位、次はつめる(1・2・2・3・4・4・5)")
+	var t := GameState.dense_ranks({0: 6, 1: 6, 2: 4})
+	_check(t[0] == 1 and t[1] == 1 and t[2] == 2, "順位: 1位が2人なら、次は2位(台が空にならない)")
+
+
 func _test_titles() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 5
