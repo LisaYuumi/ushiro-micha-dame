@@ -151,6 +151,13 @@ const HEAD_STAMP_CHIPS := 3
 ## 言葉はいつも同じ濃さで、鬼より手前に出る)と、薄くするときの濃さ
 const STAMP_DIM_UNDER_ONI := false
 const STAMP_UNDER_ONI_ALPHA := 0.35
+## カメラが動く画面(鬼の画面・追いかけっこなど)のスタンプ: 頭が上のUIの帯の中に入ったときの薄さ
+const STAMP_UNDER_BAND_ALPHA := 0.35
+## カメラが動く画面: 遠くの人のスタンプは少し小さく・少し薄く(STAMP_FAR_NEAR m までは そのまま、STAMP_FAR_FAR m で いちばん小さい)
+const STAMP_FAR_NEAR := 4.0
+const STAMP_FAR_FAR := 10.0
+const STAMP_FAR_SCALE := 0.85
+const STAMP_FAR_ALPHA := 0.85
 ## 自分に届いた言葉: 送った人の席から紙飛行機が飛んでくる時間(秒)・紙飛行機の大きさ
 const STAMP_PLANE_TIME := 0.4
 const STAMP_PLANE_SIZE := 34.0
@@ -598,3 +605,7 @@ const CASTLE_SLOW := 0.06
 ## 追いかけっこ中の短いお知らせ(「つるっ!〇〇が転んだ」など)の文字の大きさと、画面の上からの位置
 const TOP_MESSAGE_SIZE := 40
 const TOP_MESSAGE_Y := 92.0
+
+## ボットの名前(宣伝用・開発用の「ボットの名前」)を1つでも決めてあるとき、空いている枠に使う短い英語の名前
+## (10人で遊ぶと9人目・10人目が「ボット9」のようになっていた。決めてある名前と同じものは使わない)
+const BOT_SPARE_NAMES := ["cake", "bean", "moon", "mint", "plum", "kiwi", "sock", "taco", "star", "puff", "nori", "bun"]

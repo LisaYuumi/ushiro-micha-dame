@@ -50,9 +50,16 @@ const STAMP_RING_COLOR := Color("FFC93C")
 var _obstacle_nodes := {}
 ## 追いかけっこ: 自分の列の前の障害物の上の「!」(障害物の id -> Label3D。自分の画面だけ)
 var _warn_nodes := {}
-## 人の鬼の画面だけ: 「いま落とすと、だれのうしろに落ちるか」の席のうしろの地面をうっすら光らせる
-var _drop_glow: MeshInstance3D
+## 人の鬼の画面だけ: 「いま落とすと、だれのうしろに落ちるか」の印(いすの背もたれの黄色いふちどりと、アイコンと▼)
+var _drop_frame: Node3D
+var _drop_frame_mat: StandardMaterial3D
+var _drop_fill_mat: StandardMaterial3D
+var _drop_layer: CanvasLayer
+var _drop_mark_ui: VBoxContainer
+var _drop_icon: ButtonIcon
 var _drop_glow_seat := -1
+var _drop_top := Vector3.ZERO
+var _drop_mark_on := false
 var _drop_glow_t := 0.0
 ## 自分の走る速さ(m/秒。輪にそって。なめらかにした値)と、前のフレームの輪の上の位置
 var _warn_speed := 0.0
@@ -304,7 +311,12 @@ func build(state: GameState) -> void:
 	_build_oni_shadow()
 	_milk_rings.clear()
 	_stamp_ring = null
-	_drop_glow = null
+	_drop_frame = null
+	if _drop_layer and is_instance_valid(_drop_layer):
+		_drop_layer.queue_free()
+	_drop_layer = null
+	_drop_mark_ui = null
+	_drop_mark_on = false
 	_drop_glow_seat = -1
 	_build_sounds(state)
 	_build_cameras(state)
@@ -395,6 +407,7 @@ func sync(state: GameState, delta: float) -> void:
 	_update_mirage(state, delta)
 	if _overlay:
 		_overlay.update(state, get_viewport().get_camera_3d())
+	_place_drop_mark()
 	if _blackout:
 		# 座っている自分の目は、自分のカメラのすぐ前にあるので描かない
 		var me := state.get_local_player()
@@ -951,52 +964,142 @@ func _build_podium() -> void:
 		_item_part(Vector3(0.025, 0.025, 0.07), Vector3(0.18 + k * 0.035, 1.04, -0.08), Color.WHITE, 0.008)
 
 
-## 人の鬼の画面だけ: いま「落とす」を押したら落ちる席(seat。-1 なら出さない)のうしろの地面を、
-## うっすら光らせる(落とし物が落ちる場所。ふわっと明るくなったり暗くなったりする)。
-## ほかの人の画面には出さない(落とし場所のヒントにならないように。main が鬼のときだけ渡す)
+## 人の鬼の画面だけ: いま「落とす」を押したら落ちる席(seat。-1 なら出さない)に印をつける。
+##  - その人のいすの背もたれを、黄色のふちどりで光らせる(ゆっくり明るくなったり暗くなったりする)
+##  - いすの上に、今の落とし物の小さなアイコンと▼を、ふわふわ浮かせる
+## 黄色なのは、黒板消しなどの道具を使うときの青い丸と区別するため。落とす相手が変わったら、すぐ次の人へ移る。
+## 砂浜はいすがないので、アイコンと▼だけ。ほかの人の画面には出さない(落とし場所のヒントにならないように。
+## main が自分が鬼のときだけ渡す)。前は床をうっすら水色に光らせていたが、しみのように見えて分かりにくかった
 func set_drop_hint(state: GameState, seat: int, delta: float) -> void:
-	if seat < 0:
-		if _drop_glow and _drop_glow.visible:
-			_drop_glow.visible = false
-		_drop_glow_seat = -1
+	if seat < 0 or seat >= state.seat_positions.size():
+		_hide_drop_mark()
 		return
-	if _drop_glow == null:
-		# (教室の床も砂浜も黄色っぽいので、水色に光らせる。まん中はうすく、ふちが少し明るい輪)
-		var g := Gradient.new()
-		g.set_color(0, Color(0.6, 0.95, 1.0, 0.55))
-		g.set_color(1, Color(0.4, 0.85, 1.0, 0.0))
-		g.add_point(0.72, Color(0.75, 1.0, 1.0, 1.0))
-		var tex := GradientTexture2D.new()
-		tex.gradient = g
-		tex.fill = GradientTexture2D.FILL_RADIAL
-		tex.fill_from = Vector2(0.5, 0.5)
-		tex.fill_to = Vector2(0.5, 0.0)
-		tex.width = 64
-		tex.height = 64
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		mat.albedo_texture = tex
-		mat.albedo_color = Color(1, 1, 1, 0.6)
-		var plane := PlaneMesh.new()
-		plane.size = Vector2(2.2, 2.2)
-		_drop_glow = MeshInstance3D.new()
-		_drop_glow.mesh = plane
-		_drop_glow.material_override = mat
-		_drop_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(_drop_glow)
+	if _drop_frame == null:
+		_build_drop_mark()
 	if seat != _drop_glow_seat:
 		_drop_glow_seat = seat
 		_drop_glow_t = 0.0
-		var ang := state.seat_angle(seat)
-		# (落とし物が落ちる場所を中心に、少し席のほうへ寄せる。鬼の足もとのすぐ横だと、カメラの下のはしに切れて見えにくい)
-		var r := GameConfig.DROP_RADIUS - 0.35
-		_drop_glow.position = Vector3(sin(ang) * r, 0.02, cos(ang) * r)
+		_drop_frame.position = state.seat_positions[seat]
+		_drop_frame.rotation.y = state.seat_yaws[seat]
 	_drop_glow_t += delta
-	_drop_glow.visible = true
-	# (出たときはふわっと。そのあとゆっくり明るくなったり暗くなったり)
-	var a := minf(_drop_glow_t / 0.2, 1.0) * (0.8 + 0.2 * sin(_drop_glow_t * 4.0))
-	(_drop_glow.material_override as StandardMaterial3D).albedo_color.a = a
+	_drop_frame.visible = not _beach
+	# (ゆっくり明るくなったり暗くなったり)
+	var glow := 0.5 + 0.5 * sin(_drop_glow_t * 3.5)
+	_drop_frame_mat.albedo_color = Color(1.0, 0.78, 0.05).lerp(Color(1.0, 0.98, 0.65), glow)
+	_drop_fill_mat.albedo_color.a = 0.1 + 0.2 * glow
+	# いすの上(背もたれのすこし上)に、落とし物のアイコンと▼
+	var key := ButtonIcon.item_key(state.stage, state.item_index())
+	if _drop_icon.item != key:
+		_drop_icon.item = key
+	_drop_top = _drop_frame.transform * Vector3(0, 1.2, 0.28 if not _beach else 0.0)
+	_drop_mark_on = true
+
+
+## アイコンと▼を画面に置く(カメラを動かしたあと、描くフレームごとに。物理フレームで置くと、歩いている間に1フレーム遅れてガタつく)
+func _place_drop_mark() -> void:
+	if _drop_mark_ui == null:
+		return
+	var cam := get_viewport().get_camera_3d()
+	if not _drop_mark_on or _drop_glow_seat < 0 or cam == null or cam.is_position_behind(_drop_top):
+		if _drop_mark_ui.visible:
+			_drop_mark_ui.visible = false
+		return
+	var sp := cam.unproject_position(_drop_top)
+	var sz := _drop_mark_ui.get_combined_minimum_size()
+	_drop_mark_ui.size = sz
+	var bob := sin(_drop_glow_t * 4.0) * 6.0
+	# (▼の先が _drop_top に来るように)
+	_drop_mark_ui.position = sp - Vector2(sz.x / 2.0, sz.y + bob)
+	_drop_mark_ui.visible = true
+
+
+## 鬼の画面の「落とす」印がいま出ている席(-1 なら出ていない)。テスト用
+func drop_mark_seat() -> int:
+	if _drop_mark_ui == null or _drop_glow_seat < 0:
+		return -1
+	return _drop_glow_seat
+
+
+func _hide_drop_mark() -> void:
+	_drop_glow_seat = -1
+	_drop_mark_on = false
+	if _drop_frame and _drop_frame.visible:
+		_drop_frame.visible = false
+	if _drop_mark_ui and _drop_mark_ui.visible:
+		_drop_mark_ui.visible = false
+
+
+## 印の部品: 背もたれの黄色いふちどり(細い棒4本+うすい黄色の面)と、アイコンと▼(画面に重ねる小さな札)
+func _build_drop_mark() -> void:
+	_drop_frame = Node3D.new()
+	add_child(_drop_frame)
+	_drop_frame_mat = StandardMaterial3D.new()
+	_drop_frame_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_drop_frame_mat.albedo_color = Color(1.0, 0.85, 0.15)
+	_drop_fill_mat = StandardMaterial3D.new()
+	_drop_fill_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_drop_fill_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_drop_fill_mat.albedo_color = Color(1.0, 0.92, 0.3, 0.2)
+	# 背もたれ(いすの中で 0.5×0.5×0.05、中心は (0, 0.72, 0.28))を少し大きくかこむ枠
+	var c := Vector3(0, 0.72, 0.28)
+	var w := 0.6
+	var t := 0.07
+	var bars := [
+		[Vector3(w + t, t, 0.1), c + Vector3(0, w / 2.0, 0)],
+		[Vector3(w + t, t, 0.1), c - Vector3(0, w / 2.0, 0)],
+		[Vector3(t, w, 0.1), c + Vector3(w / 2.0, 0, 0)],
+		[Vector3(t, w, 0.1), c - Vector3(w / 2.0, 0, 0)],
+	]
+	for bar in bars:
+		var bm := BoxMesh.new()
+		bm.size = bar[0]
+		var mi := MeshInstance3D.new()
+		mi.mesh = bm
+		mi.material_override = _drop_frame_mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.position = bar[1]
+		_drop_frame.add_child(mi)
+	var fill := BoxMesh.new()
+	fill.size = Vector3(w - t, w - t, 0.08)
+	var fm := MeshInstance3D.new()
+	fm.mesh = fill
+	fm.material_override = _drop_fill_mat
+	fm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fm.position = c
+	_drop_frame.add_child(fm)
+	# アイコンと▼(画面に重ねる。名札やスタンプより奥: layer 0)
+	_drop_layer = CanvasLayer.new()
+	_drop_layer.layer = 0
+	add_child(_drop_layer)
+	_drop_mark_ui = VBoxContainer.new()
+	_drop_mark_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_drop_mark_ui.add_theme_constant_override("separation", -4)
+	_drop_layer.add_child(_drop_mark_ui)
+	var bg := PanelContainer.new()
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(1.0, 0.86, 0.2)
+	st.border_color = GameConfig.COLOR_INK
+	st.set_border_width_all(3)
+	st.set_corner_radius_all(24)
+	st.set_content_margin_all(4)
+	bg.add_theme_stylebox_override("panel", st)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bg.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_drop_mark_ui.add_child(bg)
+	_drop_icon = ButtonIcon.make("drop", Vector2(46, 46))
+	bg.add_child(_drop_icon)
+	var arrow := Label.new()
+	arrow.text = "▼"
+	arrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	arrow.add_theme_font_override("font", HudFont.get_font())
+	arrow.add_theme_font_size_override("font_size", 26)
+	arrow.add_theme_color_override("font_color", Color(1.0, 0.86, 0.2))
+	arrow.add_theme_color_override("font_outline_color", GameConfig.COLOR_INK)
+	arrow.add_theme_constant_override("outline_size", 8)
+	arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_drop_mark_ui.add_child(arrow)
+	_drop_mark_ui.visible = false
+
 
 
 ## 足もとのぼんやりした丸い影(まん中が濃く、外にいくほど薄い)

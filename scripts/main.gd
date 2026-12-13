@@ -800,7 +800,7 @@ func _physics_process(delta: float) -> void:
 	touch.heart.set_level(view.oni_near_level() if GameConfig.HEART_ENABLED else 0.0)
 	touch.heart.set_avoid([hud.send_panel_rect(), hud.my_cards_rect()])
 	touch.set_milk_state(state.milk_left, _milk_aiming)
-	# 人の鬼の画面だけ: いま落とすと、だれのうしろに落ちるか(その席のうしろの地面が光る・ボタンに名前)。
+	# 人の鬼の画面だけ: いま落とすと、だれのうしろに落ちるか(その人のいすの背もたれの黄色いふちどりと、いすの上のアイコン▼・ボタンに名前)。
 	# 席と席のまん中では光らせず、ボタンを薄くする。ほかの人の画面には出さない(落とし場所のヒントにならないように)
 	var oni_walking := _i_am_oni() and state.phase == GameState.Phase.WALKING
 	var drop_seat := state.oni_drop_seat() if oni_walking else -1

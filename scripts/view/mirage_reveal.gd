@@ -131,14 +131,12 @@ func _corner(b: Control, right: float) -> void:
 
 func _build_ui() -> void:
 	var vp := _vp()
-	# 名札(全員。足もと。自分は「(あなた)」、鬼は「(鬼)」つきで赤)
+	# 名札(全員。足もと。自分は「(あなた)」。鬼もほかの人と同じ黒い名札で、鬼のマークはつけない)
 	for a in _state.actors:
 		if a.id != _state.oni_id and not (a.id in _state.round_lineup):
 			continue
 		var pill := UiStyle.pill(_tag_text(a.id), 20, true)
 		(pill.get_child(0) as Label).add_theme_color_override("font_color", GameConfig.COLOR_PAPER)
-		if a.id == _state.oni_id:
-			UiStyle.set_pill_color(pill, HeadOverlay.ONI_TAG_BG)
 		pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pill.visible = false
 		add_child(pill)
@@ -166,8 +164,6 @@ func _tag_text(id: int) -> String:
 	var n := Locale.actor_name(a.display_name) if a else "?"
 	if id == _state.local_player_id:
 		n += tr("(あなた)")
-	if id == _state.oni_id:
-		n += tr("(鬼)")
 	return n
 
 

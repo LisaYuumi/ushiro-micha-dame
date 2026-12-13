@@ -3502,7 +3502,7 @@ func _test_minion_vote() -> void:
 	_check(not s5.next_round() and s5.match_over, "最後のラウンドの「次へ」で、試合おわり")
 
 
-## 宣伝用: ボットの名前を決められる(空のボットはふつうの名前)
+## 宣伝用: ボットの名前を決められる(1つでも決めてあれば、空いている枠は短い英語の名前)
 func _test_custom_bot_names() -> void:
 	var s := GameState.new()
 	s.custom_bot_names = ["たろう", "", "はなこ"]
@@ -3512,7 +3512,26 @@ func _test_custom_bot_names() -> void:
 		if a.is_bot:
 			bots.append(a)
 	_check(bots[0].display_name == "たろう", "ボット1に決めた名前がつく")
-	_check(bots[1].display_name.begins_with("ボット2"), "空のボットは、ふつうの名前")
+	_check(bots[1].display_name == GameConfig.BOT_SPARE_NAMES[0], "空いている枠には、短い英語の名前(%s)" % bots[1].display_name)
+	_check(bots[3].display_name == GameConfig.BOT_SPARE_NAMES[1], "空いている枠には、次の英語の名前(%s)" % bots[3].display_name)
+	# (決めた名前と同じ英語の名前は使わない)
+	var s1 := GameState.new()
+	s1.custom_bot_names = ["Cake"]
+	s1.start_match(5, false, 7)
+	var b1 := []
+	for a in s1.actors:
+		if a.is_bot:
+			b1.append(a.display_name)
+	_check(b1[0] == "Cake" and not ("cake" in b1) and b1[1] == GameConfig.BOT_SPARE_NAMES[1], "決めた名前と同じ英語の名前は使わない %s" % str(b1))
+	# (1つも決めていなければ、ふつうの名前)
+	var s2 := GameState.new()
+	s2.start_match(5, false, 7)
+	var b2 := ""
+	for a in s2.actors:
+		if a.is_bot:
+			b2 = a.display_name
+			break
+	_check(b2.begins_with("ボット1"), "名前を1つも決めていなければ、ふつうの名前")
 	_check(bots[2].display_name == "はなこ", "ボット3に決めた名前がつく")
 	_check(bots[0].personality != "", "名前を変えても、性格(動き)はふつうのボットと同じ")
 	var names := Profile.clean_bot_names(["  じろう  ", "", "あ".repeat(40)])

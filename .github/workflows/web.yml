@@ -84,7 +84,15 @@ jobs:
           timeout 600 ~/godot/godot --headless -s res://tests/oni_drop_test.gd 2>&1 | tee drop.log
           grep -q "ONI DROP PASSED" drop.log
           if grep -nE "SCRIPT ERROR|Parse Error|FAIL:" drop.log; then
-            echo "::error::鬼の「落とす」の範囲・光る地面・ボタンの名前が動いていません(上のログを参照)"
+            echo "::error::鬼の「落とす」の範囲・いすの印・ボタンの名前が動いていません(上のログを参照)"
+            exit 1
+          fi
+      - name: Check stamps follow heads on the oni's screen
+        run: |
+          timeout 600 ~/godot/godot --headless -s res://tests/oni_stamp_follow_test.gd 2>&1 | tee follow.log
+          grep -q "STAMP FOLLOW PASSED" follow.log
+          if grep -nE "SCRIPT ERROR|Parse Error|FAIL:" follow.log; then
+            echo "::error::鬼の画面のスタンプが頭にくっついて動いていません(上のログを参照)"
             exit 1
           fi
 

@@ -333,6 +333,33 @@ func start_match(seed_value: int = -1, player_is_oni: bool = false, seats: int =
 	local_player_id = me
 
 
+## 宣伝用のボットの名前(i 番目のボット。決めていなければ "")。1つでも決めてあれば、空いている枠には
+## GameConfig.BOT_SPARE_NAMES から、決めてある名前と重ならない短い英語の名前を順に入れる(「ボット9」にしない)
+func _custom_bot_name(i: int) -> String:
+	var any := false
+	for n in custom_bot_names:
+		if str(n) != "":
+			any = true
+	if not any:
+		return ""
+	if i < custom_bot_names.size() and str(custom_bot_names[i]) != "":
+		return str(custom_bot_names[i])
+	var taken := {}
+	for n in custom_bot_names:
+		taken[str(n).to_lower()] = true
+	var k := 0
+	for j in i:
+		if j >= custom_bot_names.size() or str(custom_bot_names[j]) == "":
+			k += 1
+	for n in GameConfig.BOT_SPARE_NAMES:
+		if taken.has(str(n)):
+			continue
+		if k == 0:
+			return str(n)
+		k -= 1
+	return ""
+
+
 ## 人とボットの組み合わせを決めて、新しい試合を始める(オンライン対戦のホストが使う)。
 ## human_ids: 人が操作する登場人物の id(0〜SEAT_COUNT)/first_oni: 最初の鬼の id/
 ## names: id -> 表示名(書かれていない人はボット名)/humans_only_oni: 鬼は人だけにする/
@@ -391,8 +418,9 @@ func start_match_custom(seed_value: int, human_ids: Array, first_oni: int, names
 			actor.personality = Personalities.ALL[rng.randi_range(0, Personalities.ALL.size() - 1)]
 			actor.display_name = "ボット%d(%s)" % [bot_no, Personalities.label(actor.personality)]
 			# 宣伝用: 名前を決めてあるボットは、その名前(性格は同じように決まり、動きはふつうのボット)
-			if bot_no - 1 < custom_bot_names.size() and str(custom_bot_names[bot_no - 1]) != "":
-				actor.display_name = str(custom_bot_names[bot_no - 1])
+			var custom := _custom_bot_name(bot_no - 1)
+			if custom != "":
+				actor.display_name = custom
 			bot_no += 1
 		actor.accessories = Accessories.clean(accessories.get(i, {}))
 		# スタンプの言葉はランダム(人の分は、あとで main がその人の選び方に置きかえる)

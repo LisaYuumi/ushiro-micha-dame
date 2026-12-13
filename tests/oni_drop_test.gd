@@ -1,12 +1,12 @@
 extends SceneTree
-## 人の鬼の「落とす」の範囲と、鬼の画面だけの案内(光る地面・ボタンの名前)の自動テスト。
+## 人の鬼の「落とす」の範囲と、鬼の画面だけの案内(いすの印・ボタンの名前)の自動テスト。
 ##   godot --headless -s res://tests/oni_drop_test.gd   → 最後に "ONI DROP PASSED" / "FAIL: ..."
 ## 確かめること:
 ##  - いちばん近い人の席を中心に、席の間の DROP_REACH_RATIO まで(まん中の DROP_MIDDLE_DEAD_RATIO はのぞく)で落とせる。
 ##    真うしろでなくても、その人の席の真うしろに落ちる
-##  - 席と席のまん中あたりでは落とせない(地面は光らず、ボタンは薄い)
-##  - 鬼の画面: 落ちる人の席のうしろの地面が光り、ボタンに「〇〇の/うしろに落とす」
-##  - 鬼でない人の画面には、光る地面は出ない
+##  - 席と席のまん中あたりでは落とせない(印は出ず、ボタンは薄い)
+##  - 鬼の画面: 落ちる人のいすの背もたれに黄色いふちどり、いすの上に落とし物のアイコンと▼、ボタンに「〇〇の/うしろに落とす」
+##  - 鬼でない人の画面には、印は出ない
 ## CAP_OUT=フォルダ を付けると、スクリーンショットを保存する(画面のあるときだけ)
 
 const MAIN := "res://scenes/main.tscn"
@@ -104,18 +104,23 @@ func _process(delta: float) -> bool:
 			var got := s.oni_drop_seat()
 			_ok("seat_" + sp[2], got == want, "%s(ずれ %.2f): 落ちる席 %d(期待 %d)" % [sp[2], sp[0], got, want])
 			var ui: Dictionary = m.touch.drop_button_state()
-			var glow: MeshInstance3D = m.view._drop_glow
+			var mark: int = m.view.drop_mark_seat()
+			var frame: Node3D = m.view._drop_frame
+			var ui_mark: Control = m.view._drop_mark_ui
 			if want >= 0:
 				var who := s.get_actor_at_seat(want)
 				var nm: String = m._name(who.id)
-				var ang := s.seat_angle(want)
-				var spot := Vector3(sin(ang), 0.0, cos(ang)) * (GameConfig.DROP_RADIUS - 0.35)
-				_ok("ui_" + sp[2], nm in str(ui["text"]) and float(ui["alpha"]) > 0.9 and glow != null and glow.visible
-						and Vector2(glow.position.x, glow.position.z).distance_to(Vector2(spot.x, spot.z)) < 0.05,
-						"%s: 鬼の画面に、%s の席のうしろの光る地面と「%s」" % [sp[2], nm, str(ui["text"]).replace("\n", "")])
+				var chair_ok: bool = frame != null and frame.visible and frame.position.distance_to(s.seat_positions[want]) < 0.01
+				# (アイコンと▼は、そのいすの上に出る)
+				var cam := m.get_viewport().get_camera_3d()
+				var head_sp := cam.unproject_position(frame.transform * Vector3(0, 1.2, 0.28)) if chair_ok else Vector2(-999, -999)
+				var icon_ok: bool = ui_mark != null and ui_mark.visible and absf(ui_mark.position.x + ui_mark.size.x / 2.0 - head_sp.x) < 4.0 \
+						and m.view._drop_icon.item == ButtonIcon.item_key(s.stage, s.item_index())
+				_ok("ui_" + sp[2], nm in str(ui["text"]) and float(ui["alpha"]) > 0.9 and mark == want and chair_ok and icon_ok,
+						"%s: 鬼の画面に、%s のいすの黄色いふちどりとアイコン▼(%s %s)と「%s」" % [sp[2], nm, chair_ok, icon_ok, str(ui["text"]).replace("\n", "")])
 			else:
-				_ok("ui_" + sp[2], (glow == null or not glow.visible) and float(ui["alpha"]) < 0.6,
-						"%s: 席と席のまん中では、地面は光らず、ボタンは薄い(%s)" % [sp[2], str(ui["text"]).replace("\n", "")])
+				_ok("ui_" + sp[2], mark < 0 and (frame == null or not frame.visible) and (ui_mark == null or not ui_mark.visible) and float(ui["alpha"]) < 0.6,
+						"%s: 席と席のまん中では、印は出ず、ボタンは薄い(%s)" % [sp[2], str(ui["text"]).replace("\n", "")])
 			_shot(sp[2])
 			si += 1
 			wait = 0
@@ -145,22 +150,28 @@ func _process(delta: float) -> bool:
 			t = 0.0
 		4:
 			if t > 0.3:
-				_ok("after_drop", m.view._drop_glow == null or not m.view._drop_glow.visible, "落としたあとは、地面は光らない")
+				_ok("after_drop", m.view.drop_mark_seat() < 0 and not _mark_visible(), "落としたあとは、印は出ない")
 				# 鬼でない人の画面
 				m.start_test({"role": "normal", "rounds": 2, "players": 6})
 				ph = 5
 				t = 0.0
 		5:
 			if s.phase == GameState.Phase.WALKING and t > 2.0:
-				var glow_seen: bool = m.view._drop_glow != null and m.view._drop_glow.visible
-				_ok("others", s.oni_id != s.local_player_id and not glow_seen, "鬼でない人の画面には、光る地面は出ない")
+				var glow_seen: bool = _mark_visible()
+				_ok("others", s.oni_id != s.local_player_id and not glow_seen, "鬼でない人の画面には、印は出ない")
 				ph = 6
 				t = 0.0
 		6:
 			if t > 0.5:
-				_ok("others2", m.view._drop_glow == null or not m.view._drop_glow.visible, "鬼でない人の画面には、光る地面は出ない(しばらくたっても)")
+				_ok("others2", not _mark_visible(), "鬼でない人の画面には、印は出ない(しばらくたっても)")
 				return _end()
 	return false
+
+
+func _mark_visible() -> bool:
+	var f: Node3D = m.view._drop_frame
+	var u: Control = m.view._drop_mark_ui
+	return (f != null and is_instance_valid(f) and f.visible) or (u != null and is_instance_valid(u) and u.visible)
 
 
 func _end() -> bool:

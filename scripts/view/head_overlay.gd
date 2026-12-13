@@ -22,10 +22,6 @@ const COLOR_LOOK := Color("E5483B")
 const COLOR_DONT := Color("2F7FE0")
 ## 名札の地(半透明の黒)
 const TAG_BG := Color(0, 0, 0, 0.55)
-## 投票の画面・ネタばらしの鬼の名札(赤)
-const ONI_TAG_BG := Color(0.82, 0.22, 0.18, 0.95)
-## 名札に「(鬼)」をつけている人(投票の画面の間だけ。-1 = なし)
-var _oni_tag_id := -1
 ## 右上の⚙ボタンのあたり(吹き出しを置かない)
 const GEAR_SIZE := Vector2(120, 100)
 
@@ -79,7 +75,6 @@ func build(state: GameState, models: Dictionary, show_personality: bool) -> void
 	_models = models
 	_self_id = state.local_player_id
 	_vote_on = false
-	_oni_tag_id = -1
 	_evidence.clear()
 	_ev_nodes.clear()
 	for a in state.actors:
@@ -130,6 +125,8 @@ func build(state: GameState, models: Dictionary, show_personality: bool) -> void
 	_marker = UiStyle.pill(Locale.t("送る相手") + " ▼", 20, true)
 	(_marker.get_child(0) as Label).add_theme_color_override("font_color", GameConfig.COLOR_PAPER)
 	_marker.visible = false
+	# (カメラが動く画面ではスタンプに z_index をつけて近い人を手前にするので、印はそれより手前)
+	_marker.z_index = 100
 	add_child(_marker)
 	_target = -1
 
@@ -202,12 +199,9 @@ func _refresh_marks() -> void:
 			text = Locale.t("手下") + " " + text
 			st.bg_color = Color(0.55, 0.2, 0.7, 0.95)
 			UiStyle.set_font_color(l, Color.WHITE)
-		elif id == _oni_tag_id:
-			# 投票の画面: 鬼の名札は「〇〇(鬼)」(赤)。だれが鬼か分かるように
-			text = text + Locale.t("(鬼)")
-			st.bg_color = ONI_TAG_BG
-			UiStyle.set_font_color(l, Color.WHITE)
 		else:
+			# (鬼もほかの人と同じ黒い名札。前は投票の画面で赤い「〇〇(鬼)」にしていたが、
+			#  赤いスタンプと同じ見た目で、鬼が何か言われたように見えた)
 			if _voted.has(id):
 				text = "✓ " + text
 			st.bg_color = TAG_BG
@@ -464,9 +458,6 @@ func update(state: GameState, cam: Camera3D) -> void:
 		var t: Dictionary = _tags[id]
 		var p: PanelContainer = t["panel"]
 		var m: CharacterModel = t["model"]
-		if _oni_tag_id != (state.oni_id if _vote_on else -1):
-			_oni_tag_id = state.oni_id if _vote_on else -1
-			_refresh_marks()
 		var foot := m.global_position
 		if cam.is_position_behind(foot) or not m.visible:
 			p.visible = false
@@ -507,6 +498,9 @@ func update(state: GameState, cam: Camera3D) -> void:
 			oni_areas.append(_body_area(cam, om))
 			if _tag_rects.has(state.oni_id):
 				oni_areas.append(_tag_rects[state.oni_id])
+	# カメラが動く画面(自分が座っていない: 鬼・抜けた人、追いかけっこ中など): スタンプは頭にくっついて動くだけ
+	# (BubbleLayout.attach_above。重なってもずらさない。カメラに近い人のスタンプが手前)。座っている人の画面は今のまま
+	var follow := not _vote_on and (me == null or me.role != GameState.Role.SEATED or state.phase == GameState.Phase.CHASE)
 	var entries := []
 	var per := {}
 	for id in order:
@@ -545,10 +539,16 @@ func update(state: GameState, cam: Camera3D) -> void:
 		var w := 0.0
 		var h := 0.0
 		var sizes := []
+		# (カメラが動く画面: 遠くの人のは少し小さく・少し薄く。文字が読めるように、小さくするのは FOLLOW_FAR_SCALE まで)
+		var far_k := 0.0
+		if follow:
+			far_k = clampf((cam.global_position.distance_to(anchor) - GameConfig.STAMP_FAR_NEAR) \
+					/ (GameConfig.STAMP_FAR_FAR - GameConfig.STAMP_FAR_NEAR), 0.0, 1.0)
+		var far_sc := lerpf(1.0, GameConfig.STAMP_FAR_SCALE, far_k)
 		# (プレイ中: 新しいものがいちばん上で、古いものほど少し小さく・少し薄く)
 		for i in nodes.size():
 			var age := 0 if _vote_on else nodes.size() - 1 - i
-			var sc: float = 1.0 if _vote_on else [1.0, 0.86, 0.76][mini(age, 2)]
+			var sc: float = 1.0 if _vote_on else [1.0, 0.86, 0.76][mini(age, 2)] * far_sc
 			var c0 := n_ctrl(nodes[i])
 			var bs := c0.get_combined_minimum_size()
 			c0.size = bs
@@ -570,20 +570,34 @@ func update(state: GameState, cam: Camera3D) -> void:
 		if not _vote_on and int(_play_lift_n.get(id, -1)) != nodes.size():
 			_play_lift.erase(id)
 			_play_lift_n[id] = nodes.size()
-		entries.append({"id": id, "head": sp, "size": Vector2(w, h)})
+		entries.append({"id": id, "head": sp, "size": Vector2(w, h), "far_a": lerpf(1.0, GameConfig.STAMP_FAR_ALPHA, far_k)})
 		per[id] = {"nodes": nodes, "sizes": sizes}
 	var locks: Dictionary = _ev_lift if _vote_on else _play_lift
 	var area := _bubble_area(vp, top)
-	var blocks := BubbleLayout.stack_above(entries, area, lift_obs, locks)
+	var blocks := {}
+	if follow:
+		for e in entries:
+			blocks[e["id"]] = BubbleLayout.attach_above(e["head"], e["size"])
+	else:
+		blocks = BubbleLayout.stack_above(entries, area, lift_obs, locks)
 	_stamp_layout.clear()
+	# (カメラが動く画面: 遠くの人の分ほど手前に描かない。order は近い順なので、近い人ほど大きい z)
+	var rank := entries.size()
 	for e in entries:
 		var id: int = e["id"]
 		var r: Rect2 = blocks[id]
-		if not locks.has(id):
+		if not follow and not locks.has(id):
 			locks[id] = BubbleLayout.base_rect(e["head"], e["size"], area).position.y - r.position.y
-		_stamp_layout.append({"target": id, "rect": r, "head": e["head"], "area": area})
+		_stamp_layout.append({"target": id, "rect": r, "head": e["head"], "area": area, "follow": follow})
 		var nodes: Array = per[id]["nodes"]
+		rank -= 1
 		var dim := 1.0
+		if follow:
+			# (頭が上のUIの帯の中に入ったら、薄くする)
+			if (e["head"] as Vector2).y < top:
+				dim = GameConfig.STAMP_UNDER_BAND_ALPHA
+			# (遠くの人のは少しだけ薄く。文字は読めるまま)
+			dim *= float(e.get("far_a", 1.0))
 		if not _vote_on and GameConfig.STAMP_DIM_UNDER_ONI:
 			for q in oni_areas:
 				if (q as Rect2).intersects(r):
@@ -594,7 +608,9 @@ func update(state: GameState, cam: Camera3D) -> void:
 		var count: int = nodes.size() if (not _vote_on or _reveal_all) else int(_reveal_counts.get(id, 0))
 		for i in nodes.size():
 			var c := nodes[i] as Control
-			c.position = (pos[i] as Vector2).floor()
+			# (カメラが動く画面では、1人分のかたまりごと同じだけ動かす: 1枚ずつ丸めると、ずれ方がちがってふるえる)
+			c.position = (r.position.floor() + (pos[i] as Vector2) - r.position) if follow else (pos[i] as Vector2).floor()
+			c.z_index = rank if follow else 0
 			c.visible = (not _bubbles_hidden or _vote_on) and i < count
 			# (チュートリアルの説明文: 上に持ち上げてもよけきれなかった言葉は、説明文の裏に隠れるので出さない。横にはずらさない)
 			if c.visible and text_keepout.has_area() and Rect2(c.position, c.size).intersects(text_keepout):
@@ -751,10 +767,12 @@ func _prank_sound(info: Dictionary, sound: String) -> void:
 func _move_imp(ph: Dictionary, bubble: Control) -> void:
 	if _imp == null:
 		_imp = PrankImp.new()
+		_imp.z_index = 100
 		add_child(_imp)
 		_imp_laugh = UiStyle.label("にしし", 22, Color("D9480F"))
 		_imp_laugh.add_theme_color_override("font_outline_color", Color.WHITE)
 		_imp_laugh.add_theme_constant_override("outline_size", 8)
+		_imp_laugh.z_index = 100
 		add_child(_imp_laugh)
 	var vp := get_viewport().get_visible_rect().size
 	var corner := Vector2(vp.x - UiStyle.SAFE - 230.0, 14.0)

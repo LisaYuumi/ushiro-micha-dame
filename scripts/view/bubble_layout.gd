@@ -1,6 +1,6 @@
 class_name BubbleLayout
 extends RefCounted
-## スタンプ(吹き出し)の置き場所を決める、ただ1つの決め方(stack_above)。
+## スタンプ(吹き出し)の置き場所を決める決め方(stack_above。カメラが動く画面では attach_above)。
 ## プレイ中・投票の画面・投票前の振り返り・いたずらっ子のネタばらし・表彰台の順位の札・記念写真の称号の札の全部が、これを使う。
 ## 【変えてはいけないルール】(docs/AI_BRIEF.md「変えてはいけないルール」)
 ##  - スタンプは、必ず受け取った人の頭のすぐ上(横のまん中は頭の真上)
@@ -61,6 +61,14 @@ static func stack_above(stacks: Array, area: Rect2, lift_obstacles: Array[Rect2]
 		out[e["id"]] = r
 		placed.append(r)
 	return out
+
+
+## カメラが動く画面(鬼の画面・追いかけっこなど)のスタンプ: 頭にくっついて動くだけ。
+## 頭の点からのずれは決まった値(STAMP_HEAD_GAP)で、カメラが動いても変えない。重なっても、ずらしたり並べ直したりしない。
+## 画面のはし・上の帯にも押しこめない(はみ出したら、はみ出したまま。帯の中に入った分は呼ぶ側が薄くする)。
+## stack_above で毎フレーム積み直すと、カメラが動く間ずっと持ち上がったり下がったりしてガタガタ動いて見えた
+static func attach_above(head: Vector2, size: Vector2) -> Rect2:
+	return Rect2(Vector2(head.x - size.x * 0.5, head.y - GameConfig.STAMP_HEAD_GAP - size.y), size)
 
 
 ## 持ち上げる前の場所: 頭の真上(横は画面のはしで切れないときだけ寄せる)

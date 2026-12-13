@@ -145,7 +145,7 @@ func setup(state: GameState, view: WorldView, _hud: Hud) -> void:
 	_wait.visible = not controller
 	_skip.visible = controller
 	add_child(_wait)
-	# 名札(全員。足もと。鬼は「(鬼)」つきで赤。件ごとに _set_oni_tag で付けかえる)
+	# 名札(全員。足もと。鬼もほかの人と同じ黒い名札で、鬼のマークはつけない。輪の外にいるので分かる)
 	for a in state.actors:
 		var pill := UiStyle.pill(_tag_text(a.id, -1), 20, true)
 		(pill.get_child(0) as Label).add_theme_color_override("font_color", GameConfig.COLOR_PAPER)
@@ -178,23 +178,21 @@ func _button(text: String, accent: bool) -> Button:
 	return b
 
 
-## 名札の文字: 名前(自分は「(あなた)」、鬼は「(鬼)」つき)
-func _tag_text(id: int, oni: int) -> String:
+## 名札の文字: 名前(自分は「(あなた)」)。鬼にも「(鬼)」はつけない
+## (前は赤い「〇〇(鬼)」の札で、赤いスタンプ(「落ちてる!」など)と同じ見た目になり、鬼が何か言われたように見えた)
+func _tag_text(id: int, _oni: int) -> String:
 	var a := _state.get_actor(id)
 	var n := Locale.actor_name(a.display_name) if a else "?"
 	if id == _state.local_player_id:
 		n += tr("(あなた)")
-	if id == oni:
-		n += tr("(鬼)")
 	return n
 
 
-## 名札の「(鬼)」を、その件の鬼に付けかえる(鬼の名札は赤)
+## 名札の文字を、その件に合わせる(鬼もほかの人と同じ黒い名札)
 func _set_oni_tag(oni: int) -> void:
 	for id in _tags:
 		var pill: PanelContainer = _tags[id]
 		(pill.get_child(0) as Label).text = _tag_text(int(id), oni)
-		UiStyle.set_pill_color(pill, HeadOverlay.ONI_TAG_BG if int(id) == oni else GameConfig.COLOR_INK)
 
 
 func _vp() -> Vector2:
