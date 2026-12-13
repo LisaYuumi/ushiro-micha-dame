@@ -30,6 +30,10 @@ var wait_from := -1.0
 var pressed_step := -1
 var press_t := 0.0
 var skip_t := -1.0
+## 試合の運びはランダムなので、いたずらっ子の書き換えが2件より少なかった回(「次へ」と「スキップ」を両方試せない)は
+## 最初からやり直す(最大 MAX_TRIES 回)
+const MAX_TRIES := 5
+var tries := 1
 
 
 func _initialize() -> void:
@@ -37,10 +41,32 @@ func _initialize() -> void:
 	Profile.load_saved()
 	Profile.lang = "ja"
 	Engine.time_scale = 2.0
+	_spawn()
+
+
+func _spawn() -> void:
 	host = load(MAIN).instantiate()
 	root.add_child(host)
 	guest = load(MAIN).instantiate()
 	root.add_child(guest)
+
+
+## 書き換えが2件より少なかった: 画面を作り直して最初から
+func _retry() -> void:
+	tries += 1
+	print("(いたずらっ子の書き換えが2件より少なかったので、やり直し %d 回目)" % tries)
+	host.queue_free()
+	guest.queue_free()
+	passed.clear()
+	gid = -1
+	phase = 0
+	t = 0.0
+	send_t = 0.0
+	wait_from = -1.0
+	pressed_step = -1
+	press_t = 0.0
+	skip_t = -1.0
+	_spawn()
 
 
 func _fail(msg: String) -> void:
@@ -152,6 +178,9 @@ func _process(delta: float) -> bool:
 				phase = 4
 				t = 0.0
 			elif hs.match_over or t > 60.0:
+				if tries < MAX_TRIES:
+					_retry()
+					return false
 				_fail("いたずらっ子のネタばらしにならなかった(書き換えが0件?)")
 				return _end()
 		4:
@@ -172,6 +201,9 @@ func _process(delta: float) -> bool:
 				gr.skip()
 				if gr.step() != before or not gr.is_running():
 					_fail("参加者が自分の画面だけ進められた")
+			if h_on and hr._items.size() < 2 and tries < MAX_TRIES:
+				_retry()
+				return false
 			if h_on:
 				var items: int = hr._items.size()
 				if pressed_step < 0 and hr.waiting_next():
@@ -212,7 +244,8 @@ func _process(delta: float) -> bool:
 					_fail("ネタばらし: ホストが「スキップ」しても参加者の画面が終わらない")
 					passed["reveal_skip"] = false
 			# (1ラウンドの試合なので、ネタばらしが終わるとすぐ試合が終わる。スキップの確かめが終わってから次へ)
-			if hs.match_over and (skip_t < 0.0 or passed.has("reveal_skip")):
+			# (1件だけの回は、ホストの最後の「次へ」で試合が終わる。参加者の画面が閉じるのを確かめてから)
+			if hs.match_over and (skip_t < 0.0 or passed.has("reveal_skip")) and (not g_on or t > 90.0):
 				if not passed.has("reveal_next"):
 					_fail("ネタばらし: 「次へ」のテストまで進まなかった")
 				phase = 5

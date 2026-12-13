@@ -205,7 +205,9 @@ func announce_message(text: String, outline: Color, seconds: float) -> void:
 
 func _process(delta: float) -> void:
 	_run_announcements()
-	_layout_cards(minf(delta * 10.0, 1.0), delta)
+	_dodge_texts()
+	_layout_cards(1.0 if _cards_snap else minf(delta * 10.0, 1.0), delta)
+	_cards_snap = false
 	# 牛乳: かかるとすぐ白く、終わるときはゆっくり晴れる
 	var want := 1.0 if _milk_on else 0.0
 	if _milk_a != want or (_milk_on and _milk.visible):
@@ -789,6 +791,104 @@ func score_pop(text: String, color: Color, reason: String = "") -> void:
 	tp.tween_property(_score_pill, "scale", Vector2.ONE, 0.14)
 
 
+## チュートリアルの説明文の場所(ほかの文字を出さない場所。空なら何もしない)。main が毎フレーム渡す
+var _keepout := Rect2()
+var _cards_snap := false
+
+
+func set_keepout(r: Rect2) -> void:
+	if r == _keepout:
+		return
+	_keepout = r
+	_layout_reasons(false)
+	# (届いた言葉のカードも、すぐ説明文をよけた場所へ)
+	_cards_snap = true
+
+
+func keepout_rect() -> Rect2:
+	return _keepout
+
+
+## 文字の実際の範囲(画面いっぱいのラベルは、まん中に出ている文字の分だけ)
+## (ポンと大きくなる途中でも、大きさがもどったときの範囲。少し大きくなる分も見こむ)
+static func text_rect(c: Control) -> Rect2:
+	var pc := c.get_parent_control()
+	var r := Rect2((pc.get_global_rect().position if pc else Vector2.ZERO) + c.position, c.size)
+	var l := c as Label
+	if l == null:
+		return r
+	var ms := l.get_minimum_size()
+	var w := minf(ms.x, r.size.x)
+	var h := minf(ms.y, r.size.y)
+	var kx := 0.5 if l.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER else (1.0 if l.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT else 0.0)
+	var ky := 0.5 if l.vertical_alignment == VERTICAL_ALIGNMENT_CENTER else (1.0 if l.vertical_alignment == VERTICAL_ALIGNMENT_BOTTOM else 0.0)
+	var tr := Rect2(r.position.x + (r.size.x - w) * kx, r.position.y + (r.size.y - h) * ky, w, h)
+	return tr.grow_individual(w * 0.08, h * 0.08, w * 0.08, h * 0.08)
+
+
+## 大きな文字(イベントのカード・まん中の文字・「追いかけろ!」・上の短いお知らせ)が、
+## チュートリアルの説明文や、先に出ているほかの大きな文字と重なるときは、上か下へずらす(横にはずらさない)
+func _dodge_texts() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	var keep: Array[Rect2] = []
+	if _keepout.has_area():
+		keep.append(_keepout)
+	# (点が入った理由のふきだしもよける)
+	keep.append_array(reason_rects())
+	var top := top_band_bottom() + 4.0
+	for c in [_popup, _message, _banner, _top_msg]:
+		if c == null or not is_instance_valid(c):
+			continue
+		var ctl := c as Control
+		# (前のフレームでずらした分を戻してから決め直す)
+		var prev: float = ctl.get_meta("dodge_shift", 0.0)
+		if prev != 0.0:
+			ctl.position.y -= prev
+			ctl.set_meta("dodge_shift", 0.0)
+		if not ctl.is_visible_in_tree() or ctl.modulate.a < 0.05:
+			continue
+		var r := text_rect(ctl)
+		var shift := dodge_shift(r, keep, top, vp.y)
+		if shift != 0.0:
+			ctl.position.y += shift
+			ctl.set_meta("dodge_shift", shift)
+		keep.append(Rect2(r.position + Vector2(0, shift), r.size).grow(4.0))
+	# (消えかけの届いた言葉のカードが説明文にかかるときは、すぐ隠す)
+	if _keepout.has_area() and _card_layer:
+		var live := {}
+		for c in _cards.values():
+			live[c["card"]] = true
+		for card in _card_layer.get_children():
+			if card is Control and not live.has(card) and (card as Control).visible \
+					and (card as Control).get_global_rect().intersects(_keepout):
+				(card as Control).visible = false
+
+
+## r を上か下へずらして、keep のどれとも重ならないようにする(画面に入る場所のうち、動きのいちばん小さいところ)。ずらす量を返す。
+## どこも空いていなければ、keep[0](チュートリアルの説明文)だけはよける
+static func dodge_shift(r: Rect2, keep: Array[Rect2], top: float, bottom: float) -> float:
+	var cands: Array[float] = [r.position.y]
+	for k in keep:
+		cands.append(k.end.y + 8.0)
+		cands.append(k.position.y - 8.0 - r.size.y)
+	for strict in [true, false]:
+		var best := INF
+		var list: Array[Rect2] = keep if strict else keep.slice(0, 1)
+		for y in cands:
+			if y < top or y + r.size.y > bottom - 8.0:
+				continue
+			var free := true
+			for k in list:
+				if Rect2(r.position.x, y, r.size.x, r.size.y).intersects(k):
+					free = false
+					break
+			if free and absf(y - r.position.y) < absf(best - r.position.y):
+				best = y
+		if best != INF:
+			return best - r.position.y
+	return 0.0
+
+
 ## 点が入った理由のふきだし(「あなた 〇点」のすぐ下に、縦に並べる。SCORE_REASON_TIME 秒で消える)
 var _reasons: Array[Control] = []
 
@@ -832,6 +932,13 @@ func _layout_reasons(snap_last: bool) -> void:
 	if _score_pill and _score_pill.is_visible_in_tree():
 		anchor = _score_pill.get_global_rect()
 	var y := anchor.end.y + 8.0
+	# (チュートリアルの説明文と重なるなら、説明文の下から並べる)
+	if _keepout.has_area():
+		var total := 0.0
+		for p in _reasons:
+			total += p.size.y + 6.0
+		if Rect2(anchor.position.x - 40.0, y, 360.0, total).intersects(_keepout):
+			y = _keepout.end.y + 8.0
 	for i in _reasons.size():
 		var p := _reasons[i]
 		var want := Vector2(clampf(anchor.position.x, UiStyle.SAFE, vp.x - p.size.x - UiStyle.SAFE), y)
@@ -1077,6 +1184,9 @@ func _card_center_pos() -> Vector2:
 	var sp := send_panel_rect()
 	if sp.has_area():
 		y = minf(y, sp.position.y - 60.0)
+	# (チュートリアルの説明文が下にあるときは、その上に)
+	if _keepout.has_area() and _keepout.position.y > vp.y * 0.4:
+		y = minf(y, _keepout.position.y - 50.0)
 	return Vector2(vp.x * 0.5, y)
 
 
@@ -1089,6 +1199,10 @@ func _layout_cards(blend: float, delta: float) -> void:
 	var sp := send_panel_rect()
 	if sp.size != Vector2.ZERO and sp.position.y < bottom + 4.0 and sp.position.x < UiStyle.SAFE + 380.0:
 		bottom = sp.position.y - 10.0
+	# (チュートリアルの説明文が下にあって、カードの列にかかるときは、その上から並べる)
+	if _keepout.has_area() and _keepout.position.y > vp.y * 0.4 and _keepout.position.x < UiStyle.SAFE + 380.0 \
+			and _keepout.position.y < bottom:
+		bottom = _keepout.position.y - 8.0
 	var y := bottom
 	var n := _card_keys.size()
 	for idx in range(n - 1, -1, -1):

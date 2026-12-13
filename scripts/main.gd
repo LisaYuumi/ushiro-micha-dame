@@ -772,6 +772,9 @@ func _physics_process(delta: float) -> void:
 		hud.set_next_ui(false, false)
 	if not voting and not (waiting_next and _tutorial == null):
 		hud.set_host_wait(false)
+	# チュートリアルの説明文の場所には、ほかの文字(お知らせ・点数のふきだし・名札など)を出さない
+	hud.set_keepout(_tutorial.keepout_rect() if _tutorial and is_instance_valid(_tutorial) else Rect2())
+	view.text_keepout = hud.keepout_rect()
 	var ov := view.get_overlay()
 	if ov:
 		# 牛乳がかかっている間は名札も見えない(鬼の名札で場所がわからないように)。吹き出しは出したまま
@@ -790,6 +793,10 @@ func _physics_process(delta: float) -> void:
 		# 右下のボタン(振り向く・落とす)・スティック・言葉を送るバー・「発表へ」「次へ」のボタンにも重ねない
 		ov.set_label_top(maxf(hud.top_band_bottom(), 0.0) + 6.0)
 		var blocked: Array[Rect2] = touch.visible_button_rects()
+		# (チュートリアルの説明文の場所にも、名札や吹き出しを置かない)
+		if hud.keepout_rect().has_area():
+			blocked.append(hud.keepout_rect())
+		ov.text_keepout = hud.keepout_rect()
 		for r in [hud.send_panel_rect(), hud.vote_button_rect(), hud.my_cards_rect()]:
 			if (r as Rect2).has_area():
 				blocked.append(r)

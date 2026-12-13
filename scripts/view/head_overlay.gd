@@ -385,6 +385,10 @@ func _pop_in(c: Control) -> void:
 
 
 ## 頭の上の物や名札を置かない場所(画面の下の「発表へ」ボタンなど)
+## チュートリアルの説明文の場所(main が毎フレーム渡す)。頭の上の言葉は、重なるときはこの上へ持ち上げる
+var text_keepout := Rect2()
+
+
 func set_blocked(rects: Array[Rect2]) -> void:
 	_blocked = rects
 
@@ -487,6 +491,9 @@ func update(state: GameState, cam: Camera3D) -> void:
 	# (受け取った人の頭の真上に下から積む。横にはずらさない。重なるときは上に持ち上げるだけ。鬼の分は出さない)
 	# (落とし物の▼とハンカチ: 重なるときは、その上へ持ち上げる)
 	var lift_obs: Array[Rect2] = []
+	# (チュートリアルの説明文: 重なるときは、その上へ持ち上げる。横にはずらさない)
+	if text_keepout.has_area():
+		lift_obs.append(text_keepout)
 	if _vote_on and _item_mark and _item_mark_pos != Vector3.INF and not cam.is_position_behind(_item_mark_pos):
 		var ip0 := cam.unproject_position(_item_mark_pos)
 		var ms0 := _item_mark.get_combined_minimum_size()

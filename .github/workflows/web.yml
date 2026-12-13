@@ -70,6 +70,15 @@ jobs:
             exit 1
           fi
 
+      - name: Check tutorial text does not overlap
+        run: |
+          timeout 900 ~/godot/godot --headless -s res://tests/tutorial_text_test.gd 2>&1 | tee tutorial.log
+          grep -q "TUTORIAL TEXT PASSED" tutorial.log
+          if grep -nE "SCRIPT ERROR|Parse Error|FAIL:" tutorial.log; then
+            echo "::error::チュートリアルの説明文に、ほかの文字が重なっています(上のログを参照)"
+            exit 1
+          fi
+
       - name: Check online pacing (guests follow the host's Next / Skip)
         run: |
           timeout 900 ~/godot/godot --headless -s res://tests/host_pace_test.gd 2>&1 | tee pace.log

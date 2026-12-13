@@ -1000,10 +1000,21 @@ static func _dust_mesh() -> SphereMesh:
 
 ## 頭の上に「!」「?」「★」がポンと出て、上に上がって消える
 ## size: 文字の大きさの倍率(近くから映すときは小さく)
+## チュートリアルの説明文の場所(画面の座標。main が毎フレーム渡す)。頭の上の文字(「あったー!!」など)をここに出さない
+var text_keepout := Rect2()
+
+
 func _pop(actor_id: int, text: String, color: Color, size: float = 1.0) -> void:
 	var m := _actor_nodes.get(actor_id) as CharacterModel
 	if m == null:
 		return
+	var at := m.tag_anchor() + Vector3(0, 0.35, 0)
+	# (頭の上がチュートリアルの説明文にかかるときは、足もとに出す)
+	var cam := get_viewport().get_camera_3d()
+	if cam and text_keepout.has_area() and not cam.is_position_behind(at):
+		var sp := cam.unproject_position(at)
+		if text_keepout.grow(50.0 * size).has_point(sp):
+			at = m.global_position + Vector3(0, 0.15, 0)
 	var l := Label3D.new()
 	l.text = text
 	l.font = HudFont.get_font()
@@ -1015,7 +1026,7 @@ func _pop(actor_id: int, text: String, color: Color, size: float = 1.0) -> void:
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.no_depth_test = true
 	l.render_priority = 2
-	l.position = m.tag_anchor() + Vector3(0, 0.35, 0)
+	l.position = at
 	l.scale = Vector3.ONE * 0.2
 	add_child(l)
 	var tw := l.create_tween()
@@ -3898,7 +3909,14 @@ var _photo_foot_px := -1.0
 const PHOTO_SPACING_MIN := 0.62
 const PHOTO_SPACING_MAX := 0.9
 ## 表彰台: 1位・2位・3位の台の高さと横の位置(メートル)。4位からは台の左右に立つ
-const PODIUM_HEIGHTS := [0.6, 0.42, 0.28]
+## (台の前面に、上から順位の数字と、乗っている人の名前・点数の札を出すので、3位の台でも両方入る高さ)
+const PODIUM_HEIGHTS := [0.95, 0.78, 0.64]
+## 台の前面: 順位の数字の中心(上から)・名前と点数の札の大きさ(m)
+const PODIUM_NUM_FROM_TOP := 0.13
+const PLATE_H := 0.37
+const PLATE_GAP := 0.04
+## 台を前より高くした分(カメラの見る高さもこれだけ上げる)
+const PODIUM_RAISE := 0.3
 const PODIUM_XS := [0.0, -0.9, 0.9]
 const PODIUM_SIDE_X := 1.85
 const PODIUM_SIDE_SPACING := 0.62
@@ -4184,6 +4202,7 @@ func _build_award_podium(count: int, at: Vector3 = Vector3.ZERO) -> void:
 		_cer_props.queue_free()
 	_cer_props = Node3D.new()
 	add_child(_cer_props)
+	_plates = {}
 	var colors := [Color("E0A820"), Color("A8B4C0"), Color("C0794A")]
 	for i in count:
 		# (乗る人がいない台は作らない。順位はつめるので、空になるのは点数が2通り以下のときだけ)
@@ -4200,13 +4219,89 @@ func _build_award_podium(count: int, at: Vector3 = Vector3.ZERO) -> void:
 		var lab := Label3D.new()
 		lab.text = str(i + 1)
 		lab.font = HudFont.get_font()
-		lab.font_size = 96
+		lab.font_size = 96 if count == 1 else 60
 		lab.pixel_size = 0.0032
 		lab.modulate = colors[i]
 		lab.outline_size = 14
 		lab.outline_modulate = GameConfig.COLOR_INK
-		lab.position = pos + Vector3(0, h / 2.0, 0.36)
+		# (表彰台: 数字は前面の上のほう。下に名前と点数の札)
+		lab.position = pos + Vector3(0, h / 2.0 if count == 1 else h - PODIUM_NUM_FROM_TOP, 0.36)
 		_cer_props.add_child(lab)
+		if count == 3:
+			for id in _podium_groups[i]:
+				_build_plate(int(id), i, h)
+
+
+## 表彰台の前面の札(乗っている人の真下): 名前と点数。TitleReveal が出す・点数を数え上げる(podium_plate)
+var _plates := {}
+## 札の文字の色(自分の札は黄色の地)
+const PLATE_BG := Color("FFFFFF")
+const PLATE_BG_ME := Color("FFF1B8")
+
+
+func _build_plate(id: int, g: int, h: float) -> void:
+	var w := PODIUM_SLOT - 0.1 if (_podium_groups[g] as Array).size() > 1 else PODIUM_W - 0.1
+	var y := h - PODIUM_NUM_FROM_TOP - 0.1 - PLATE_GAP - PLATE_H / 2.0
+	var root := Node3D.new()
+	root.position = Vector3(_podium_slot_x(g, id), y, PHOTO_Z + 0.36)
+	root.visible = false
+	_cer_props.add_child(root)
+	var me := _room_state != null and id == _room_state.local_player_id
+	var bm := BoxMesh.new()
+	bm.size = Vector3(w, PLATE_H, 0.02)
+	var plate := Toon.mesh(bm, PLATE_BG_ME if me else PLATE_BG, 0.012)
+	root.add_child(plate)
+	# (その人の色の帯を左はしに)
+	var bm2 := BoxMesh.new()
+	bm2.size = Vector3(0.05, PLATE_H - 0.06, 0.022)
+	var band := Toon.mesh(bm2, _actor_color(id), 0.0)
+	band.position = Vector3(-w / 2.0 + 0.06, 0, 0.002)
+	root.add_child(band)
+	var name_l := _plate_label(64, GameConfig.COLOR_INK)
+	name_l.position = Vector3(0.03, 0.085, 0.015)
+	name_l.text = _actor_name(id)
+	# (名前が長いときは、札の幅に入るように小さく)
+	var fw := HudFont.get_font().get_string_size(name_l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 64).x * name_l.pixel_size
+	if fw > w - 0.16:
+		name_l.font_size = maxi(24, int(64.0 * (w - 0.16) / fw))
+	root.add_child(name_l)
+	var score_l := _plate_label(76, GameConfig.COLOR_ACCENT.darkened(0.25))
+	score_l.position = Vector3(0.03, -0.085, 0.015)
+	score_l.text = ""
+	root.add_child(score_l)
+	_plates[id] = {"root": root, "score": score_l, "name": name_l}
+
+
+func _actor_name(id: int) -> String:
+	if _room_state and id == _room_state.local_player_id:
+		return tr("あなた")
+	var a = _room_state.get_actor(id) if _room_state else null
+	return Locale.actor_name(a.display_name) if a else "?"
+
+
+func _actor_color(id: int) -> Color:
+	var a = _room_state.get_actor(id) if _room_state else null
+	return a.color if a else Color.GRAY
+
+
+func _plate_label(size: int, color: Color) -> Label3D:
+	var l := Label3D.new()
+	l.font = HudFont.get_font()
+	l.font_size = size
+	l.pixel_size = 0.0022
+	l.modulate = color
+	l.outline_size = 0
+	l.double_sided = false
+	l.render_priority = 1
+	return l
+
+
+## 表彰台の前面の札(その人が台に乗っていなければ {})。{"root": Node3D, "score": Label3D, "name": Label3D}
+func podium_plate(id: int) -> Dictionary:
+	var p: Dictionary = _plates.get(id, {})
+	if p.is_empty() or not is_instance_valid(p["root"]):
+		return {}
+	return p
 
 
 func _ceremony_face(id: int) -> String:
@@ -4234,11 +4329,12 @@ func _cer_cam_transform(kind: String) -> Transform3D:
 	var want := _top_cam.global_transform
 	match kind:
 		"podium":
-			var c := Vector3(0, 1.0, PHOTO_Z)
+			# (台が高くなった分(前面に札を出すため)、見る高さも上げる)
+			var c := Vector3(0, 1.0 + PODIUM_RAISE, PHOTO_Z)
 			var k := _podium_cam_scale()
 			want = Transform3D.IDENTITY.translated(c + Vector3(0, 0.8 * k, 6.0 * k)).looking_at(c + Vector3(0, 0.15, 0), Vector3.UP)
 		"wide":
-			var c := Vector3(0, 1.0, PHOTO_Z)
+			var c := Vector3(0, 1.0 + PODIUM_RAISE, PHOTO_Z)
 			var k := _podium_cam_scale()
 			want = Transform3D.IDENTITY.translated(c + Vector3(0, 1.1 * k, 6.6 * k)).looking_at(c, Vector3.UP)
 		"focus":
@@ -4297,14 +4393,6 @@ func actor_point(id: int, height: float) -> Vector3:
 
 
 ## その人の頭のてっぺんのすぐ上(座っていても立っていても。頭の上の吹き出しの場所)
-## 頭のいちばん上(帽子などのきせかえもふくむ)の少し上。表彰台の順位の札をこの上に出す
-func actor_top_point(id: int) -> Vector3:
-	var m := _actor_nodes.get(id) as CharacterModel
-	if m == null:
-		return actor_point(id, 2.1)
-	return m.top_point() + Vector3(0, 0.06, 0)
-
-
 func actor_head_point(id: int) -> Vector3:
 	var m := _actor_nodes.get(id) as CharacterModel
 	if m == null:

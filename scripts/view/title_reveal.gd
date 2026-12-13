@@ -287,6 +287,11 @@ func _hide_texts() -> void:
 	if _podium_ui and is_instance_valid(_podium_ui):
 		_podium_ui.queue_free()
 	_podium_ui = null
+	# (台の前面の札は、そのあとの場面でも台に残す。数え上げの途中なら最後の点数に)
+	for id in _podium_tags:
+		var pl: Dictionary = _podium_tags[id]["plate"]
+		if not pl.is_empty() and is_instance_valid(pl["score"]) and float(_podium_tags[id]["start"]) >= 0.0:
+			(pl["score"] as Label3D).text = tr("%d点") % int(_podium_tags[id]["score"])
 	_podium_tags.clear()
 
 
@@ -374,7 +379,10 @@ func _step_up(i: int) -> void:
 		if _podium_tags.has(int(id)):
 			var tag: Dictionary = _podium_tags[int(id)]
 			tag["start"] = _st
-			(tag["panel"] as Control).visible = true
+			var pl: Dictionary = tag["plate"]
+			if not pl.is_empty():
+				(pl["root"] as Node3D).visible = true
+				(pl["score"] as Label3D).text = tr("%d点") % 0
 	if int(st["place"]) == 1:
 		# 1位: 紙ふぶきとファンファーレ。喜ぶ
 		AudioDirector.sfx("jajaan", -2.0)
@@ -398,7 +406,8 @@ func _finish_podium() -> void:
 		_step_up(_steps_done)
 
 
-## 表彰台の文字: 1〜3位は頭の上に名前と点数(0から数え上がる)。4位からは下に並べる。自分は色と枠で分かる
+## 表彰台の文字: 1〜3位は、乗っている台の前面の札(その人の真下)に名前と点数(0から数え上がる。WorldView.podium_plate)。
+## 4位からは画面の下に並べる。自分は札の色と枠で分かる
 func _build_podium_ui() -> void:
 	_podium_ui = Control.new()
 	_podium_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -412,11 +421,9 @@ func _build_podium_ui() -> void:
 		if place > 3:
 			listed.append(r)
 			continue
-		var p := _podium_pill(r, place)
-		p.visible = false
-		_podium_ui.add_child(p)
-		_podium_tags[int(r["title_id"])] = {"panel": p, "score": int(r["score"]), "start": -1.0,
-				"label": p.get_meta("score_label"), "rank": place - 1}
+		var id := int(r["title_id"])
+		_podium_tags[id] = {"plate": _view.podium_plate(id) if _view else {}, "score": int(r["score"]), "start": -1.0,
+				"rank": place - 1}
 	if not listed.is_empty():
 		# 4位からは、下に1列に並べる(読みやすい大きさ。入りきらないときだけ少し小さく)
 		var flow := HBoxContainer.new()
@@ -441,61 +448,6 @@ func _build_podium_ui() -> void:
 			flow.reset_size()
 		flow.size = flow.get_combined_minimum_size()
 		flow.position = Vector2((vp.x - flow.size.x) / 2.0, vp.y - flow.size.y - 18.0)
-
-
-## 台の上の札の名前の最大の文字数(長い名前は「…」)
-const NAME_MAX := 8
-## 1位・2位・3位の文字の色(金・銀・銅)
-const PLACE_COLORS := [Color("E0A820"), Color("A8B4C0"), Color("C0794A")]
-
-
-## 台の上の人の札: 上の段に「1位 10点」(順位は金・銀・銅)、下の段に名前。となりの人の札と横に並ぶように、幅を小さく
-func _podium_pill(r: Dictionary, place: int) -> PanelContainer:
-	var me: bool = r.get("me", false)
-	var p := PanelContainer.new()
-	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var st := UiStyle.box(Color("FFF1B8") if me else Color.WHITE, true, 14, 4 if me else 3)
-	st.border_color = GameConfig.COLOR_ACCENT if me else r["color"]
-	st.content_margin_left = 10
-	st.content_margin_right = 10
-	st.content_margin_top = 0
-	st.content_margin_bottom = 2
-	p.add_theme_stylebox_override("panel", st)
-	var col := VBoxContainer.new()
-	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_theme_constant_override("separation", -6)
-	p.add_child(col)
-	var top := HBoxContainer.new()
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	top.alignment = BoxContainer.ALIGNMENT_CENTER
-	top.add_theme_constant_override("separation", 8)
-	col.add_child(top)
-	var rl := UiStyle.label(tr("%d位") % place, 26, PLACE_COLORS[clampi(place - 1, 0, 2)])
-	rl.add_theme_color_override("font_outline_color", GameConfig.COLOR_INK)
-	rl.add_theme_constant_override("outline_size", 6)
-	top.add_child(rl)
-	# (数え上がっている途中も札の大きさ・場所が変わらないように、点数の幅は最後の点数に合わせておく)
-	var sl := UiStyle.label(tr("%d点") % int(r["score"]), 26, GameConfig.COLOR_ACCENT.darkened(0.25))
-	sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sl.custom_minimum_size = Vector2(sl.get_minimum_size().x, 0)
-	sl.text = tr("%d点") % 0
-	top.add_child(sl)
-	var bottom := HBoxContainer.new()
-	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
-	bottom.add_theme_constant_override("separation", 6)
-	col.add_child(bottom)
-	var dot := UiStyle.dot(r["color"], 14)
-	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bottom.add_child(dot)
-	# (長い名前は文字数で切って「…」。札の幅がのびすぎて、となりの札と重ならないように)
-	var nm := str(r["name"])
-	if nm.length() > NAME_MAX:
-		nm = nm.substr(0, NAME_MAX - 1) + "…"
-	var nl := UiStyle.label(nm, 20, GameConfig.COLOR_INK)
-	bottom.add_child(nl)
-	p.set_meta("score_label", sl)
-	return p
 
 
 ## 名前と点数の札(自分はオレンジの枠と黄色)
@@ -527,37 +479,15 @@ func _pill(r: Dictionary, name_size: int, score_size: int) -> PanelContainer:
 	return p
 
 
-## 台の上の人の札(順位・名前・数え上がる点数): その人の頭のすぐ上。となりの人の札と重なりそうなら上に積む
-## (横にはずらさない。BubbleLayout.stack_above。スタンプと同じ決め方)
+## 台の前面の札の点数を、0から数え上げる(札の場所は台に固定。動かない)
 func _update_podium_ui() -> void:
-	if _podium_tags.is_empty():
-		return
-	var cam := get_viewport().get_camera_3d()
-	if cam == null:
-		return
-	var vp := get_viewport().get_visible_rect().size
-	var entries := []
 	for id in _podium_tags:
 		var tag: Dictionary = _podium_tags[id]
-		var p: Control = tag["panel"]
-		if float(tag["start"]) < 0.0:
+		var pl: Dictionary = tag["plate"]
+		if float(tag["start"]) < 0.0 or pl.is_empty() or not is_instance_valid(pl["score"]):
 			continue
 		var k := clampf((_st - float(tag["start"])) / COUNT_TIME, 0.0, 1.0)
-		(tag["label"] as Label).text = tr("%d点") % roundi(float(tag["score"]) * k)
-		# (帽子などのきせかえもふくめた頭のいちばん上の、さらに上。顔や帽子にかからない)
-		var top := _view.actor_top_point(id)
-		if cam.is_position_behind(top):
-			continue
-		p.reset_size()
-		p.size = p.get_combined_minimum_size()
-		entries.append({"id": id, "head": cam.unproject_position(top), "size": p.size})
-	# (1位の札を先に置く: 低い順位の札が上へ積まれる)
-	entries.sort_custom(func(a, b): return int(_podium_tags[a["id"]]["rank"]) < int(_podium_tags[b["id"]]["rank"]))
-	var area := Rect2(4.0, 70.0, vp.x - 8.0, vp.y - 74.0)
-	var placed := BubbleLayout.stack_above(entries, area, [], {}, 600.0, true)
-	for e in entries:
-		var p: Control = _podium_tags[e["id"]]["panel"]
-		p.position = (placed[e["id"]] as Rect2).position.floor()
+		(pl["score"] as Label3D).text = tr("%d点") % roundi(float(tag["score"]) * k)
 
 
 func _confetti() -> void:

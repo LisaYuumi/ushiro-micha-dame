@@ -115,6 +115,19 @@ func _build_ui() -> void:
 	add_child(_skip)
 
 
+## 上に出すときの吹き出しの高さ: 画面の上の札(ラウンド・点数・「お手つきでお休み中」など)のすぐ下
+func _top_y() -> float:
+	var band: float = _main.hud.top_band_bottom() if _main and _main.hud else 0.0
+	return maxf(74.0, band + 8.0)
+
+
+## 説明文の場所(ほかの文字・名札・吹き出しを出さない場所。main が Hud と HeadOverlay に渡す)。出ていなければ空
+func keepout_rect() -> Rect2:
+	if _bubble == null or not _bubble.visible:
+		return Rect2()
+	return Rect2(_bubble.position, _bubble.size).grow(6.0)
+
+
 ## 吹き出しを出す。wait_next = true なら「次へ」を押すまで待つ
 func _say(text: String, wait_next: bool, arrow: Callable = Callable()) -> void:
 	_bubble.visible = true
@@ -127,7 +140,7 @@ func _say(text: String, wait_next: bool, arrow: Callable = Callable()) -> void:
 	# 投票の間は、上の投票パネルと重ならないように画面の下に
 	# (追いかけっこは、ゲームの「追いかけろ!」の文字と重ならないように下に)
 	var low := _step in ["chase", "vote", "vote_now", "revealed"]
-	_bubble.position = Vector2((vp.x - _bubble.size.x) / 2.0, vp.y - _bubble.size.y - 110.0 if low else 74.0)
+	_bubble.position = Vector2((vp.x - _bubble.size.x) / 2.0, vp.y - _bubble.size.y - 110.0 if low else _top_y())
 	_bubble.pivot_offset = _bubble.size / 2.0
 	_bubble.scale = Vector2(0.85, 0.85)
 	var tw := _bubble.create_tween()
@@ -301,6 +314,9 @@ func _on_next() -> void:
 func update(delta: float) -> void:
 	_t += delta
 	_arrow.queue_redraw()
+	# (上の札が増えたら(「お手つきでお休み中」など)、吹き出しはその下へ)
+	if _bubble.visible and _bubble.position.y < _bubble.get_viewport_rect().size.y * 0.5:
+		_bubble.position.y = _top_y()
 	var s := _state()
 	var me := s.get_local_player()
 	if _step in ["wait_words", "minion", "pick"] and me and me.role == GameState.Role.OUT:
