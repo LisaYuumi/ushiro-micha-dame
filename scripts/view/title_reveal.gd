@@ -13,6 +13,8 @@ extends CanvasLayer
 ##      名前と順位・点数は足もと。ルーム主には「新しい試合へ」。この画面のまま止まる(スクショ・撮影用)
 ## 場面の文字は、前の文字が消えてから次を出す。画面をタップ(またはスペースキー)すると次の場面へ早送り。
 ## ルーム主の「スキップ」は、全員が記念写真へ(main がお知らせで送る)。見た目だけ(状態は変えない)
+## オンライン: タップの早送りと「スキップ」はホストだけ(advanced で場面の番号を出し、参加者の画面は follow でそこへとぶ)。
+## 参加者の画面には、記念写真までの間、右下に小さく「ホストが進めるのを待っています…」
 
 signal next_pressed
 ## 次の舞台を変えた(ルーム主・ひとりのとき。"classroom" / "beach" / "night" / "random")
@@ -21,6 +23,8 @@ signal stage_changed(choice: String)
 signal lobby_pressed
 ## ルーム主が「スキップ」を押した(main が全員に送る)
 signal skip_pressed
+## ホスト(ひとりのときも)がタップで次の場面へ早送りした(場面の番号 pos())
+signal advanced(pos: int)
 ## 次の試合のラウンド数を変えた(ルーム主・ひとりのとき)
 signal rounds_changed(n: int)
 ## 「鬼やりたい!🙋」(ひとりのときは「最初に鬼をやる」)を押した
@@ -157,10 +161,47 @@ func setup(view: WorldView, state: GameState, rows: Array, awards: Array, next_l
 			AudioDirector.click()
 			skip_pressed.emit())
 		add_child(_skip_button)
+	# オンラインの参加者: ボタンの代わりに右下の小さな文字(記念写真になったら消す)
+	if not _is_host and not instant:
+		_host_wait = UiStyle.host_wait_pill()
+		add_child(_host_wait)
 	if instant:
 		_enter("photo", true)
 	else:
 		_enter("end")
+
+
+var _host_wait: Control
+
+
+## 今の場面の番号(試合終了 0・表彰台 1・称号発表 2・称号 3〜・記念写真・撮ったあと)。ホストに合わせるのに使う
+func pos() -> int:
+	match _scene:
+		"end":
+			return 0
+		"podium":
+			return 1
+		"intro":
+			return 2
+		"award":
+			return 3 + _award_i
+	return photo_pos() + (1 if _flashed else 0)
+
+
+## 記念写真の場面の番号
+func photo_pos() -> int:
+	return 3 + _awards.size()
+
+
+## 参加者: ホストが進めた場面まで、すぐとぶ(自分の画面の方が先なら何もしない)
+func follow(target: int) -> void:
+	var guard := 0
+	while pos() < target and guard < 32:
+		guard += 1
+		if target >= photo_pos() and not _photo:
+			jump_to_photo()
+		else:
+			advance()
 
 
 func _big_label(text: String, size: int, color: Color) -> Label:
@@ -649,6 +690,8 @@ func _face_of(a: Dictionary) -> String:
 ## みんなが横に並ぶ(このあと「はい、チーズ!」→ パシャッ)。instant なら、すぐ並んで撮ったあと
 func _start_photo(instant: bool) -> void:
 	_photo = true
+	if _host_wait and is_instance_valid(_host_wait):
+		_host_wait.visible = false
 	if _skip_button and is_instance_valid(_skip_button):
 		_skip_button.visible = false
 	var by := Titles.by_actor(_awards)
@@ -1138,4 +1181,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 			or (ev is InputEventKey and ev.pressed and not ev.echo and (ev as InputEventKey).keycode == KEY_SPACE)
 	if tap:
 		get_viewport().set_input_as_handled()
+		# (オンラインの参加者は早送りしない: ホストに合わせる)
+		if not _is_host:
+			return
 		advance()
+		advanced.emit(pos())

@@ -70,6 +70,15 @@ jobs:
             exit 1
           fi
 
+      - name: Check online pacing (guests follow the host's Next / Skip)
+        run: |
+          timeout 900 ~/godot/godot --headless -s res://tests/host_pace_test.gd 2>&1 | tee pace.log
+          grep -q "HOST PACE PASSED" pace.log
+          if grep -nE "SCRIPT ERROR|Parse Error|FAIL:" pace.log; then
+            echo "::error::オンラインで、参加者の画面がホストの「次へ」「スキップ」に合わせて進んでいません(上のログを参照)"
+            exit 1
+          fi
+
       - name: Check stamp placement (bubbles stay above the receiver's head)
         run: |
           timeout 900 ~/godot/godot --headless -s res://tests/stamp_layout_test.gd 2>&1 | tee stamp.log

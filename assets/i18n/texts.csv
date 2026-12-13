@@ -330,7 +330,7 @@ UIを消す(H),UIを消す(H),Hide UI (H)
 %d/%d人 投票済み,%d/%d人 投票済み,%d/%d voted
 発表へ ▶,発表へ ▶,Reveal ▶
 次へ ▶,次へ ▶,Next ▶
-ルーム主が「次へ」を押すのを待っています,ルーム主が「次へ」を押すのを待っています,Waiting for the host to press Next
+ホストが進めるのを待っています…,ホストが進めるのを待っています…,Waiting for the host to continue...
 あやしい人をタップして投票!,あやしい人をタップして投票!,Tap a suspect to vote!
 あなたは手下。バレないように!,あなたは手下。バレないように!,You are the helper. Don't get caught!
 %s に投票した(入れ直せる),%s に投票した(入れ直せる),Voted for %s (you can change it)
@@ -535,7 +535,6 @@ You can still send messages while sitting out"
 ホストが次の試合を始めるのを待っています…,ホストが次の試合を始めるのを待っています…,Waiting for the host to start the next match...
 %sはお手つき!,%sはお手つき!,%s turned around for nothing!
 %sは落とされたのに気づかなかった!,%sは落とされたのに気づかなかった!,%s never noticed the drop!
-みんなを待っています…,みんなを待っています…,Waiting for everyone...
 %sの『%s』→『%s』,%sの『%s』→『%s』,"%s's ""%s"" → ""%s"""
 %sを助けた!,%sを助けた!,Helped %s!
 だました!,だました!,Fooled them!

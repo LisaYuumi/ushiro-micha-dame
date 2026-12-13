@@ -14,10 +14,17 @@ extends CanvasLayer
 ##   2. 届いた人の頭の上で開いて、本当に送った言葉のまま出る
 ##   3. いたずらっ子がパッと現れて、吹き出しを少し大きくして、消しゴムで消して、クレヨンで書きかえる。「にしし」と笑って去る
 ##   4. その後に起きたこと(お手つき: 振り向いて「お手つき!」/気づかなかった: うしろに落とし物が出て「気づかなかった…」)。なければなし
-## 1件終わったら止まって「次へ ▶」を待つ(自動では進まない)。「スキップ ▶▶」で全部とばす(どちらも自分の画面だけ)。
-## 終わったら finished(オンラインでは、全員が見終わるか PRANK_REVEAL_WAIT_MAX 秒たったら、ルールを動かす人が次へ進める)
+## 1件終わったら止まって「次へ ▶」を待つ(自動では進まない)。「スキップ ▶▶」で全部とばす。
+## オンライン: 「次へ」「スキップ」を押せるのはホストだけ(controller)。ホストが押すと advanced(何件目か)を出し、
+## 参加者の画面は follow(ホストの件) で同じ件へとぶ(スキップ・最後の「次へ」は、ホストがネタばらしを終えると全員の画面から消える)。
+## 参加者の画面にはボタンを出さず、右下に小さく「ホストが進めるのを待っています…」。終わったら finished
 
 signal finished
+## ホスト(ひとりのときも): 「次へ」で次の件へ進んだ(何件目か。0から)
+signal advanced(step: int)
+
+## 「次へ」「スキップ」を押せるか(ひとり・ホスト。オンラインの参加者は false)。setup の前に決める
+var controller := true
 
 var _state: GameState
 var _view: WorldView
@@ -32,7 +39,7 @@ var _sepia_layer: CanvasLayer
 var _card: HeadingCard
 var _skip: Button
 var _next: Button
-var _wait: Label
+var _wait: Control
 ## 名札(id -> PanelContainer)と、頭の上の言葉(id -> [{"panel", "label", "style"}])
 var _tags := {}
 var _heads := {}
@@ -134,10 +141,9 @@ func setup(state: GameState, view: WorldView, _hud: Hud) -> void:
 	_next.offset_right = -UiStyle.SAFE - 230
 	_next.offset_bottom = -UiStyle.SAFE
 	_next.visible = false
-	_wait = _big_label(tr("みんなを待っています…"), 26, GameConfig.COLOR_INK)
-	_wait.position = Vector2(0, vp.y - 70)
-	_wait.size = Vector2(vp.x, 40)
-	_wait.visible = false
+	_wait = UiStyle.host_wait_pill()
+	_wait.visible = not controller
+	_skip.visible = controller
 	add_child(_wait)
 	# 名札(全員。足もと。鬼は「(鬼)」つきで赤。件ごとに _set_oni_tag で付けかえる)
 	for a in state.actors:
@@ -423,8 +429,9 @@ func _run(it: Dictionary, delta: float) -> void:
 	var end := T_END if outcome != "" else T_END_NOTHING
 	if not _waiting_next and t >= end:
 		_waiting_next = true
-		_next.visible = true
-		_pop(_next)
+		if controller:
+			_next.visible = true
+			_pop(_next)
 
 
 func _pop_text(id: int, text: String) -> void:
@@ -488,7 +495,9 @@ func _layout() -> void:
 		var pr := Rect2(Vector2(sp.x - pill.size.x * 0.5, sp.y + 4.0), pill.size)
 		pr = BubbleLayout.clamp_into(pr, Rect2(4.0, 8.0, vp.x - 8.0, vp.y - 12.0))
 		# (「スキップ ▶▶」「次へ ▶」の下にかくれないように、重なるならボタンの上へ)
-		for b in [_skip, _next]:
+		for b in [_skip, _next, _wait]:
+			if not (b as Control).visible:
+				continue
 			var br := (b as Control).get_global_rect().grow(4.0)
 			if pr.intersects(br):
 				pr.position.y = br.position.y - pr.size.y - 2.0
@@ -604,8 +613,9 @@ func _place_pop(id: int) -> void:
 		var hit: Array[Rect2] = []
 		for b in _blocks.values():
 			hit.append(b)
-		for b in [_skip, _next]:
-			hit.append((b as Control).get_global_rect())
+		for b in [_skip, _next, _wait]:
+			if (b as Control).visible:
+				hit.append((b as Control).get_global_rect())
 		for t in _tags:
 			if int(t) != id and (_tags[t] as Control).visible:
 				hit.append(Rect2((_tags[t] as Control).position, (_tags[t] as Control).size))
@@ -614,17 +624,38 @@ func _place_pop(id: int) -> void:
 	_pop_label.position = pos.floor()
 
 
-## 「次へ ▶」: 次の件へ(1件の途中なら、その件の終わりまでとばす)
+## 「次へ ▶」(ホスト・ひとり): その件の終わりで押すと次の件へ(途中なら何もしない)
 func advance() -> void:
-	if _done:
+	if _done or not controller:
 		return
 	if _waiting_next:
 		_next_item()
+		if not _done:
+			advanced.emit(_idx)
 
 
-## スキップ: 全部とばす(自分の画面だけ)
+## スキップ(ホスト・ひとり): 全部とばす(オンラインでは、ホストがネタばらしを終えると全員の画面から消える)
 func skip() -> void:
-	_finish()
+	if controller:
+		_finish()
+
+
+## 今見せている件(0から)
+func step() -> int:
+	return _idx
+
+
+## その件の終わりで「次へ」を待っているか
+func waiting_next() -> bool:
+	return _waiting_next and not _done
+
+
+## 参加者: ホストが見せている件まで、すぐとぶ(途中の再現は打ち切る)
+func follow(target: int) -> void:
+	var guard := 0
+	while not _done and _idx < mini(target, _items.size() - 1) and guard < 16:
+		_next_item()
+		guard += 1
 
 
 func is_running() -> bool:
@@ -680,11 +711,6 @@ func _finish() -> void:
 	_done = true
 	_hide_all()
 	finished.emit()
-
-
-## 先に見終わった: みんなを待っている間の小さな文字(オンライン)
-func show_waiting() -> void:
-	_wait.visible = true
 
 
 func _exit_tree() -> void:

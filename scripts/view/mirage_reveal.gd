@@ -9,11 +9,17 @@ extends CanvasLayer
 ##    試合終了の表彰台の場面のような正面からの構図へ FRONT_CAM_TIME 秒でなめらかに切りかえる
 ## 5. 蜃気楼チームの人だけが横1列に、正面(カメラ)を向いて立つ(表彰台の場面と同じくらいの大きさ。ちょっと残念そうな顔)。
 ##    真実チームの人と鬼は並ばず、画面に映さない(隠す)。並んだ人の足もとに名札
-## 6. 止まって「次へ ▶」を待つ。「スキップ ▶▶」でいつでも全部とばす(どちらも自分の画面だけ。ボタンは右下)
-## 終わったら finished(オンラインでは、全員が見終わるか PRANK_REVEAL_WAIT_MAX 秒たったら、ルールを動かす人が次へ進める)
+## 6. 止まって「次へ ▶」を待つ。「スキップ ▶▶」でいつでも全部とばす(ボタンは右下)
+## オンライン: 「次へ」「スキップ」を押せるのはホストだけ(controller)。ホストが押してネタばらしを終えると、全員の画面から同時に消える。
+## 参加者の画面にはボタンを出さず、右下に小さく「ホストが進めるのを待っています…」。終わったら finished
 ## (前の「再現VTR」(目線のカメラ)と、全員が1列に並ぶチーム分けはやめた。カメラが近すぎて分かりにくかった)
 
 signal finished
+## (いたずらっ子の回想と同じ形。蜃気楼は「次へ」で終わるので、途中の件はない)
+signal advanced(step: int)
+
+## 「次へ」「スキップ」を押せるか(ひとり・ホスト。オンラインの参加者は false)。setup の前に決める
+var controller := true
 
 ## 落とし物を少し大きく(上からでも見えるように)
 const ITEM_SCALE := 1.6
@@ -48,7 +54,7 @@ var _names: Array = []
 var _card: HeadingCard
 var _skip: Button
 var _next: Button
-var _wait: Label
+var _wait: Control
 var _tags := {}
 
 
@@ -147,11 +153,9 @@ func _build_ui() -> void:
 	_next.custom_minimum_size = Vector2(200, 56)
 	_corner(_next, UiStyle.SAFE + 230)
 	_next.visible = false
-	_wait = _big_label(tr("みんなを待っています…"), 24, GameConfig.COLOR_INK)
-	_wait.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_wait.position = Vector2(UiStyle.SAFE, vp.y - 60)
-	_wait.size = Vector2(vp.x * 0.5, 40)
-	_wait.visible = false
+	_wait = UiStyle.host_wait_pill()
+	_wait.visible = not controller
+	_skip.visible = controller
 	add_child(_wait)
 	for c in [_skip, _next, _wait]:
 		(c as CanvasItem).z_index = 6
@@ -357,8 +361,9 @@ func _wait_next() -> void:
 	if _waiting_next:
 		return
 	_waiting_next = true
-	_next.visible = true
-	_pop(_next)
+	if controller:
+		_next.visible = true
+		_pop(_next)
 
 
 # --- 画面の上の文字 ---
@@ -379,7 +384,7 @@ func _layout() -> void:
 		pill.reset_size()
 		var sp := cam.unproject_position(foot)
 		var pr := BubbleLayout.clamp_into(Rect2(Vector2(sp.x - pill.size.x * 0.5, sp.y + 4.0), pill.size), area)
-		for b in [_skip, _next]:
+		for b in [_skip, _next, _wait]:
 			var br := (b as Control).get_global_rect().grow(4.0)
 			if (b as Control).visible and pr.intersects(br):
 				pr.position.y = br.position.y - pr.size.y - 2.0
@@ -417,23 +422,34 @@ func stamp_layout() -> Array:
 	return []
 
 
-## 終わりで「次へ ▶」を待っているか(テスト用)
+## 終わりで「次へ ▶」を待っているか
 func waiting_next() -> bool:
-	return _waiting_next
+	return _waiting_next and not _done
+
+
+## 今見せている件(蜃気楼は1つだけ)
+func step() -> int:
+	return 0
+
+
+## 参加者: ホストに合わせる(蜃気楼は途中の件がないので何もしない。ホストが終えると全員の画面から消える)
+func follow(_target: int) -> void:
+	pass
 
 
 # --- ボタン・終わり ---
 
-## 「次へ ▶」: 終わりで押すと閉じる(途中なら何もしない)
+## 「次へ ▶」(ホスト・ひとり): 終わりで押すと閉じる(途中なら何もしない)
 func advance() -> void:
-	if _done or not _waiting_next:
+	if _done or not _waiting_next or not controller:
 		return
 	_finish()
 
 
-## スキップ: 全部とばす(自分の画面だけ)
+## スキップ(ホスト・ひとり): 全部とばす
 func skip() -> void:
-	_finish()
+	if controller:
+		_finish()
 
 
 func is_running() -> bool:
@@ -472,14 +488,9 @@ func _finish() -> void:
 	finished.emit()
 
 
-## 先に見終わった: みんなを待っている間の小さな文字(オンライン)
-func show_waiting() -> void:
-	_wait.visible = true
-
-
 func _cleanup() -> void:
 	for c in get_children():
-		if c != _wait and c is CanvasItem:
+		if c is CanvasItem:
 			(c as CanvasItem).visible = false
 	_free_3d()
 	_restore_view()

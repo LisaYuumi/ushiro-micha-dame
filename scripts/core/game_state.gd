@@ -168,6 +168,10 @@ var _last_prank_angle := -INF
 var prank_log: Array = []
 ## ネタばらしの回想(いたずらっ子は何を書きかえた?!)を見せている間(ルールを動かす人が「次へ」で始め、終わったら次のラウンドへ)
 var prank_reveal_on := false
+## オンライン: ネタばらしで、ホストが今どの件を見せているか(ホストが「次へ」を押すたびに増える。参加者の画面はこれに合わせて進む)
+var reveal_step := 0
+## オンライン: 試合の終わりの演出(試合終了 → 表彰台 → 称号 → 記念写真)で、ホストが進めた場面の番号(TitleReveal.pos)。参加者の画面はこれに合わせて進む
+var ending_step := 0
 ## あまのじゃく!: 始まってからラウンドの終わりまで true(この間に送ったスタンプは逆の意味で届く)
 var amano_on := false
 ## 試合が終わったあとの「次の舞台」(ルーム主が記念写真の画面で選ぶ。"" = まだ選んでいない / "random" = おまかせ)
@@ -409,6 +413,7 @@ func start_match_custom(seed_value: int, human_ids: Array, first_oni: int, names
 	item_slots = _pick_item_slots(rounds_per_match)
 	next_rounds = 0
 	match_over = false
+	ending_step = 0
 	last_minion_id = -1
 	# 停電するラウンドを決めておく(2〜4ラウンド目のどれか1回)
 	_choose_event()
@@ -700,6 +705,7 @@ func _begin_round(seat_ids: Array, oni: int) -> void:
 	_last_prank_angle = -INF
 	prank_log = []
 	prank_reveal_on = false
+	reveal_step = 0
 	amano_on = false
 	mirage_on = false
 	mirage_true = []
@@ -1573,6 +1579,8 @@ func snapshot(viewer: int = -1) -> Dictionary:
 		"mirage_fakes": mirage_fakes_shown if viewer < 0 or not mirage_sees_real(viewer) else [],
 		"prank_log": prank_log if phase == Phase.RESULT else [],
 		"prank_reveal_on": prank_reveal_on,
+		"reveal_step": reveal_step,
+		"ending_step": ending_step,
 		"mirage_true_shown": mirage_true_shown if phase == Phase.RESULT else [],
 		"mirage_fake_people": mirage_fake_people if phase == Phase.RESULT else [],
 		"mirage_replay": mirage_replay if phase == Phase.RESULT else {},
@@ -1679,6 +1687,8 @@ func apply_snapshot(s: Dictionary) -> void:
 	mirage_fakes_shown = s.get("mirage_fakes", [])
 	prank_log = s.get("prank_log", [])
 	prank_reveal_on = bool(s.get("prank_reveal_on", false))
+	reveal_step = int(s.get("reveal_step", 0))
+	ending_step = int(s.get("ending_step", 0))
 	mirage_true_shown = s.get("mirage_true_shown", [])
 	mirage_fake_people = s.get("mirage_fake_people", [])
 	mirage_replay = s.get("mirage_replay", {})

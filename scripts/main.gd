@@ -11,6 +11,8 @@ enum Mode { LOBBY, SOLO, HOST, GUEST }
 var state: GameState
 var bots := BotBrain.new()
 var mode := Mode.LOBBY
+## ホストが参加者1人に送った(テスト用: 通信なしで、もう1つの画面へそのまま渡す)。snap は送らなかったフレームでは {}
+signal sent_to_guest(peer_id: int, events: Array, snap: Dictionary)
 ## 命令の送り先(ひとり/ホスト: state、参加者: RemoteCommands)
 var cmds: Object
 ## 確認用: 最後に鳴った物音が本物かニセか
@@ -450,9 +452,6 @@ func _on_remote_command(peer_id: int, cmd: String, args: Array) -> void:
 			state.send_stamp(id, int(args[0]), str(args[1]))
 		"cast_vote":
 			state.cast_vote(id, int(args[0]))
-		"prank_reveal_done":
-			_prank_done[id] = true
-			_check_prank_done()
 
 
 
@@ -753,11 +752,7 @@ func _physics_process(delta: float) -> void:
 	_update_evidence(voting, revealing)
 	_update_recap(voting)
 	_update_prank_reveal()
-	# (いたずらっ子のネタばらし: 全員分の時間がたったら、見終わっていない人がいても次へ)
-	if state.prank_reveal_on and mode != Mode.GUEST:
-		_prank_wait -= get_physics_process_delta_time()
-		if _prank_wait <= 0.0:
-			_end_prank_reveal()
+	_update_host_pace(voting, get_physics_process_delta_time())
 	# 発表が終わったら、ルーム主が「次へ」を押すまで、手下が出た画面のまま待つ
 	var waiting_next := state.can_go_next()
 	if voting and _recap_running():
@@ -767,12 +762,16 @@ func _physics_process(delta: float) -> void:
 		# (上は「鬼の手下は誰?」と「3/8人 投票済み」だけ。手下だけには、投票しない理由のひとこと)
 		var hint := tr("あなたは手下。バレないように!") if state.is_minion(me.id) else ""
 		hud.set_vote_ui(true, state.votes.size(), state.voter_count(), hint, mode != Mode.GUEST, state.can_skip_vote())
+		# (参加者: 投票し終わったら、右下に小さく「ホストが進めるのを待っています…」)
+		hud.set_host_wait(mode == Mode.GUEST and (state.votes.has(me.id) or not state.can_vote(me.id)))
 	elif waiting_next and _tutorial == null:
 		hud.set_next_ui(true, mode != Mode.GUEST)
 		_show_spoiler()
 	else:
 		hud.set_vote_ui(false)
 		hud.set_next_ui(false, false)
+	if not voting and not (waiting_next and _tutorial == null):
+		hud.set_host_wait(false)
 	var ov := view.get_overlay()
 	if ov:
 		# 牛乳がかかっている間は名札も見えない(鬼の名札で場所がわからないように)。吹き出しは出したまま
@@ -970,8 +969,10 @@ func _send_to_guests(events: Array, delta: float) -> void:
 		# (本人だけのお知らせ・蜃気楼のニセ(本物が見える人と鬼には送らない))
 		var mine := events.filter(func(e: Dictionary) -> bool: return e.get("private_to", id) == id and not (id in e.get("not_for", [])))
 		net.send_events(pid, mine)
+		var snap: Dictionary = state.snapshot(id) if send_snapshot else {}
 		if send_snapshot:
-			net.send_snapshot(pid, state.snapshot(id))
+			net.send_snapshot(pid, snap)
+		sent_to_guest.emit(pid, mine, snap)
 
 
 ## 自分に届いているスタンプ(3つまで)を、画面の下に送り主つきで並べる
@@ -1064,9 +1065,7 @@ func _on_skip_vote() -> void:
 		if (not state.prank_log.is_empty() or not state.mirage_replay.is_empty()) and _prank_reveal_round != state.round_serial and _tutorial == null:
 			_prank_reveal_round = state.round_serial
 			state.prank_reveal_on = true
-			# (オンライン: 全員が見終わるか、全員分の時間がたったら次へ)
-			_prank_done = {}
-			_prank_wait = GameConfig.PRANK_REVEAL_WAIT_MAX
+			state.reveal_step = 0
 			return
 		_on_restart_pressed()
 
@@ -1280,7 +1279,12 @@ func _open_titles() -> void:
 	# ルーム主の「スキップ」: 全員が記念写真へ(お知らせで参加者にも送る)
 	_title_reveal.skip_pressed.connect(func() -> void:
 		if mode != Mode.GUEST:
+			state.ending_step = maxi(state.ending_step, _title_reveal.photo_pos())
 			state.events.append({"type": "ending_skip"}))
+	# ホストがタップで次の場面へ進めた: 参加者の画面も同じ場面へ(状態といっしょに届く)
+	_title_reveal.advanced.connect(func(p: int) -> void:
+		if mode != Mode.GUEST:
+			state.ending_step = maxi(state.ending_step, p))
 	# 称号発表と記念写真の間は、ゲームのボタンや札を隠す(スクショがきれいに撮れるように)
 	_set_ui_tree_visible(hud, false)
 	_set_ui_tree_visible(touch, false)
@@ -1345,43 +1349,70 @@ func _update_prank_reveal() -> void:
 	hud.set_next_ui(false, false)
 	hud.set_caption("")
 	_prank_reveal = PrankReveal.new() if not state.prank_log.is_empty() else MirageReveal.new()
+	# (オンライン: 「次へ」「スキップ」はホストだけ。参加者の画面はホストに合わせて進む)
+	_prank_reveal.controller = mode != Mode.GUEST
 	add_child(_prank_reveal)
 	_prank_reveal.setup(state, view, hud)
 	_prank_reveal.finished.connect(_on_prank_reveal_done)
+	_prank_reveal.advanced.connect(func(step: int) -> void:
+		if mode != Mode.GUEST:
+			state.reveal_step = step)
 
 
-## ネタばらしが終わった(タップ・スキップでも): ルールを動かす人は次のラウンドへ(参加者はそれを待つ)
+## ネタばらしが終わった(ホスト・ひとりの「次へ」「スキップ」): 次のラウンドへ。参加者の画面は、ホストが終えると消える
 func _on_prank_reveal_done() -> void:
-	if mode == Mode.GUEST:
-		# ホストに「見終わった」と知らせて、みんなを待つ
-		net.send_command("prank_reveal_done", [])
-		if _prank_reveal and is_instance_valid(_prank_reveal):
-			_prank_reveal.show_waiting()
+	if mode == Mode.GUEST or not state.prank_reveal_on:
 		return
-	if not state.prank_reveal_on:
-		return
-	_prank_done[state.local_player_id] = true
-	if not _check_prank_done() and _prank_reveal and is_instance_valid(_prank_reveal):
-		_prank_reveal.show_waiting()
-
-
-## いたずらっ子のネタばらし: 見終わった人(id -> true)と、待つ残りの秒数(ルールを動かす人だけ)
-var _prank_done := {}
-var _prank_wait := 0.0
-
-
-## 全員が見終わったら(ひとりなら自分が見終わったら)、次のラウンドへ。進んだら true
-func _check_prank_done() -> bool:
-	if not state.prank_reveal_on or mode == Mode.GUEST:
-		return false
-	var need := [state.local_player_id]
-	if mode == Mode.HOST:
-		need.append_array(_peer_actor.values())
-	for id in need:
-		if not _prank_done.has(id):
-			return false
 	_end_prank_reveal()
-	return true
+
+
+## オンライン: 「次へ」「スキップ」「発表へ」を押せるのはホストだけ。参加者の画面はホストに合わせて進む
+## (ネタばらしは state.reveal_step、試合の終わりの演出は state.ending_step。状態といっしょに届く)。
+## ホストが押さないまま host_next_timeout 秒たったら、自動で次へ(GameConfig.HOST_NEXT_TIMEOUT。テストでは短くする)
+var host_next_timeout := GameConfig.HOST_NEXT_TIMEOUT
+var _pace_key := ""
+var _pace_t := 0.0
+
+
+func _update_host_pace(voting: bool, delta: float) -> void:
+	var rv_on := _prank_reveal != null and is_instance_valid(_prank_reveal)
+	if mode == Mode.GUEST:
+		if rv_on:
+			_prank_reveal.follow(state.reveal_step)
+		if _title_reveal and is_instance_valid(_title_reveal):
+			_title_reveal.follow(state.ending_step)
+		return
+	if mode != Mode.HOST:
+		_pace_key = ""
+		return
+	# (いま、ホストのどのボタンを待っているか。変わったら数え直す)
+	var key := ""
+	if rv_on and _prank_reveal.is_running() and _prank_reveal.waiting_next():
+		key = "reveal:%d:%d" % [state.round_serial, _prank_reveal.step()]
+	elif voting and not _recap_running() and state.can_skip_vote():
+		key = "vote:%d" % state.round_serial
+	elif state.can_go_next() and _tutorial == null:
+		key = "next:%d" % state.round_serial
+	if key != _pace_key:
+		_pace_key = key
+		_pace_t = 0.0
+	if key == "":
+		return
+	_pace_t += delta
+	if _pace_t < host_next_timeout:
+		return
+	_pace_key = ""
+	_pace_t = 0.0
+	if key.begins_with("reveal"):
+		_prank_reveal.advance()
+	else:
+		# (投票の「発表へ」と、発表のあとの「次へ」は同じボタン)
+		_on_skip_vote()
+
+
+## 今ホストのボタンを待っている秒数(テスト用)
+func host_pace_time() -> float:
+	return _pace_t
 
 
 func _end_prank_reveal() -> void:

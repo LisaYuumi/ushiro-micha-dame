@@ -1638,7 +1638,7 @@ func _build_stamp_display() -> void:
 	_badge.visible = false
 
 
-## 発表のあと: ルーム主には「次へ ▶」、ほかの人には「ルーム主が「次へ」を押すのを待っています」
+## 発表のあと: ホスト(ひとりなら自分)には「次へ ▶」、オンラインのほかの人には右下に小さく「ホストが進めるのを待っています…」
 func set_next_ui(show: bool, host: bool) -> void:
 	if _vote_panel == null:
 		if not show:
@@ -1654,17 +1654,17 @@ func set_next_ui(show: bool, host: bool) -> void:
 		_skip_button.text = tr("次へ ▶")
 	_skip_button.disabled = false
 	_skip_button.modulate.a = 1.0
+	set_host_wait(not host)
+
+
+## オンラインの参加者: 右下に小さく「ホストが進めるのを待っています…」(ボタンの代わり)
+func set_host_wait(show: bool) -> void:
 	if _next_wait == null:
-		_next_wait = UiStyle.pill(tr("ルーム主が「次へ」を押すのを待っています"), 22)
-		_next_wait.anchor_left = 0.5
-		_next_wait.anchor_right = 0.5
-		_next_wait.anchor_top = 1.0
-		_next_wait.anchor_bottom = 1.0
-		_next_wait.grow_horizontal = Control.GROW_DIRECTION_BOTH
-		_next_wait.grow_vertical = Control.GROW_DIRECTION_BEGIN
-		_next_wait.offset_bottom = -UiStyle.SAFE
+		if not show:
+			return
+		_next_wait = UiStyle.host_wait_pill()
 		_top.add_child(_next_wait)
-	_next_wait.visible = not host
+	_next_wait.visible = show
 
 
 ## 教室のままの投票の表示。show: 投票中か / voted・total: 投票した人数 / hint: 下の小さな案内 /

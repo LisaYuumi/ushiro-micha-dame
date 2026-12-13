@@ -17,7 +17,7 @@
 
 訳さないもの: 人の名前の例(あおい)、書道の字の飾り(友・夢・花)、絵文字。
 
-## 一覧(669)
+## 一覧(668)
 
 | キー(日本語の元の文) | 英語 |
 |---|---|
@@ -293,7 +293,7 @@
 | %d/%d人 投票済み | %d/%d voted |
 | 発表へ ▶ | Reveal ▶ |
 | 次へ ▶ | Next ▶ |
-| ルーム主が「次へ」を押すのを待っています | Waiting for the host to press Next |
+| ホストが進めるのを待っています… | Waiting for the host to continue... |
 | あやしい人をタップして投票! | Tap a suspect to vote! |
 | あなたは手下。バレないように! | You are the helper. Don't get caught! |
 | %s に投票した(入れ直せる) | Voted for %s (you can change it) |
@@ -414,7 +414,6 @@
 | ホストが次の試合を始めるのを待っています… | Waiting for the host to start the next match... |
 | %sはお手つき! | %s turned around for nothing! |
 | %sは落とされたのに気づかなかった! | %s never noticed the drop! |
-| みんなを待っています… | Waiting for everyone... |
 | %sの『%s』→『%s』 | %s's "%s" → "%s" |
 | %sを助けた! | Helped %s! |
 | だました! | Fooled them! |

@@ -80,6 +80,20 @@ static func pill(text: String, font_size: int = 22, dark: bool = false) -> Panel
 	return p
 
 
+## オンラインの参加者の画面の右下に小さく出す「ホストが進めるのを待っています…」(「次へ」「スキップ」の代わり)
+static func host_wait_pill() -> PanelContainer:
+	var p := pill(TranslationServer.translate("ホストが進めるのを待っています…"), 18)
+	p.anchor_left = 1.0
+	p.anchor_right = 1.0
+	p.anchor_top = 1.0
+	p.anchor_bottom = 1.0
+	p.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	p.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	p.offset_right = -SAFE
+	p.offset_bottom = -SAFE
+	return p
+
+
 ## 札の地の色を変える(鬼の名札を赤にするなど)
 static func set_pill_color(p: PanelContainer, color: Color) -> void:
 	var st := p.get_theme_stylebox("panel") as StyleBoxFlat
