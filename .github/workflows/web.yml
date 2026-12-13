@@ -79,6 +79,15 @@ jobs:
             exit 1
           fi
 
+      - name: Check host leaving (guests go back to the lobby)
+        run: |
+          timeout 600 ~/godot/godot --headless -s res://tests/host_leave_test.gd 2>&1 | tee leave.log
+          grep -q "HOST LEAVE PASSED" leave.log
+          if grep -nE "SCRIPT ERROR|Parse Error|FAIL:" leave.log; then
+            echo "::error::ホストが抜けたときの参加者の画面・ホストの確認が動いていません(上のログを参照)"
+            exit 1
+          fi
+
       - name: Check online pacing (guests follow the host's Next / Skip)
         run: |
           timeout 900 ~/godot/godot --headless -s res://tests/host_pace_test.gd 2>&1 | tee pace.log

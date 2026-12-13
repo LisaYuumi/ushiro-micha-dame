@@ -106,7 +106,12 @@ EN = {
     "つながりました! いまは試合中です。\n次の試合から参加できます(ホストが新しい試合を始めるまで待ってください)":
         "Connected! A match is in progress.\nYou can join from the next match (wait for the host to start a new one)",
     "つながりました! いま %d人。ホストがスタートするのを待っています": "Connected! %d players now. Waiting for the host to start",
-    "ホストとの通信が切れました\nページを読み込み直してください": "Lost connection to the host\nPlease reload the page",
+    "ホストが抜けたので、試合が終わりました": "The host left, so the match has ended",
+    "ホストが抜けたので、部屋がなくなりました": "The host left, so the room is closed",
+    "%d秒で自動でロビーにもどります": "Returning to the lobby in %d s",
+    "あなたが抜けると、みんなの試合が終わります。\n抜けますか?": "If you leave, the match ends for everyone.\nLeave?",
+    "抜ける": "Leave",
+    "つづける": "Stay",
     "部屋を作っています…": "Creating a room…",
     "ホストとつながりました": "Connected to the host",
     "ホストとの通信が切れました": "Lost connection to the host",

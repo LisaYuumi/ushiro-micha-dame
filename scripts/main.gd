@@ -370,6 +370,7 @@ func _on_host_start() -> void:
 	_apply_stamp_words(true)
 	state.local_player_id = 0
 	mode = Mode.HOST
+	_set_unload_guard(true)
 	cmds = state
 	lobby.visible = false
 	for pid in _peer_actor:
@@ -400,9 +401,77 @@ func _on_lobby_info(info: Dictionary) -> void:
 			lobby.set_members(info["members"])
 
 
+## 参加者: ホストが抜けた(ホストがロビーにもどった・ページを閉じた・通信が切れた)。
+## 「ホストが抜けたので、試合が終わりました」と「ロビーにもどる」を出す。押さなくても HOST_LEFT_LOBBY_SECONDS 秒で自動でもどる
 func _on_host_lost() -> void:
-	if mode == Mode.GUEST:
-		hud.show_message(tr("ホストとの通信が切れました\nページを読み込み直してください"), Color(0.85, 0.1, 0.1), 0.0)
+	if net.is_host or not net.is_online or not (mode == Mode.GUEST or mode == Mode.LOBBY):
+		return
+	_close_leave_dialog()
+	_leave_dialog = LeaveDialog.new()
+	add_child(_leave_dialog)
+	var text := tr("ホストが抜けたので、試合が終わりました") if mode == Mode.GUEST else tr("ホストが抜けたので、部屋がなくなりました")
+	_leave_dialog.setup(text, [[tr("ロビーにもどる"), leave_online, true]])
+	_leave_dialog.start_countdown(GameConfig.HOST_LEFT_LOBBY_SECONDS, tr("%d秒で自動でロビーにもどります"), leave_online)
+
+
+# --- オンラインから抜ける ---
+## ホストの確認・参加者の「ホストが抜けた」のパネル
+var _leave_dialog: LeaveDialog
+
+
+func _close_leave_dialog() -> void:
+	if _leave_dialog and is_instance_valid(_leave_dialog):
+		_leave_dialog.queue_free()
+	_leave_dialog = null
+
+
+## ⚙メニューの「ロビーにもどる」
+func _on_back_to_lobby_pressed() -> void:
+	match mode:
+		Mode.HOST:
+			# ホストが抜けると、みんなの試合が終わる。確かめてから
+			_close_leave_dialog()
+			_leave_dialog = LeaveDialog.new()
+			add_child(_leave_dialog)
+			_leave_dialog.setup(tr("あなたが抜けると、みんなの試合が終わります。\n抜けますか?"),
+					[[tr("抜ける"), leave_online, false], [tr("つづける"), _close_leave_dialog, true]])
+		Mode.GUEST:
+			leave_online()
+		Mode.SOLO:
+			if _tutorial:
+				_end_tutorial(false)
+			else:
+				back_to_lobby()
+
+
+## オンラインの部屋から抜けて、ロビー(入口)へもどる。ホストが抜けると、参加者の画面には「ホストが抜けた」が出る
+func leave_online() -> void:
+	_close_leave_dialog()
+	_set_unload_guard(false)
+	net.leave()
+	_peer_actor.clear()
+	_pace_key = ""
+	cmds = state
+	_built_serial = -1
+	if _recap and is_instance_valid(_recap):
+		_recap.queue_free()
+	_recap = null
+	if _prank_reveal and is_instance_valid(_prank_reveal):
+		_prank_reveal.queue_free()
+	_prank_reveal = null
+	_close_picker()
+	hud.hide_message()
+	# (back_to_lobby はひとりのときだけ動くので、先にひとりの形にもどす)
+	mode = Mode.SOLO
+	back_to_lobby()
+
+
+## Web: ホストが試合中にページを閉じる・読み込み直すときに、ブラウザの「このページを離れますか?」を出す
+## (ブラウザの決まった文で、こちらの文は出せない)
+func _set_unload_guard(on: bool) -> void:
+	if not OS.has_feature("web"):
+		return
+	JavaScriptBridge.eval("window.onbeforeunload = %s;" % ("function(e){e.preventDefault();e.returnValue='';return '';}" if on else "null"), true)
 
 
 # --- 参加者: ホストから届いた状態とお知らせ ---
@@ -1120,6 +1189,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			or event.is_action_pressed("debug_finish") or event.is_action_pressed("debug_blackout_next")):
 		# チュートリアルの間は、やり直し・役の切りかえなどは使えない(台本が崩れるので)
 		return
+	elif event.is_action_pressed("back_to_lobby"):
+		_on_back_to_lobby_pressed()
 	elif event.is_action_pressed("tutorial"):
 		if mode == Mode.HOST or mode == Mode.GUEST:
 			hud.show_message(tr("チュートリアルは、ひとりのときに遊べます"), Color(0.3, 0.3, 0.3), 1.5)

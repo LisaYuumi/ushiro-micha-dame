@@ -34,6 +34,7 @@ const KEYS := {
 	"toggle_personality": [],
 	"toggle_language": [],
 	"tutorial": [],
+	"back_to_lobby": [],
 	"quit": [KEY_ESCAPE],
 }
 

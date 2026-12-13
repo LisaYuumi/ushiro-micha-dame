@@ -336,26 +336,35 @@ func _add_gear_icon(b: Button) -> void:
 	UiStyle.add_gear_icon(b, 1.0, Vector2(-1, -2))
 
 
-## ⚙メニュー: やり直し・役を変えて新試合・上から見る・ボットの性格の表示・あそびかた・とじる
+## ⚙メニュー: やり直し・役を変えて新試合・ロビーにもどる・上から見る・ボットの性格の表示・あそびかた・とじる
 func _build_menu() -> void:
-	_menu = _panel(Vector2(420, 0))
+	_menu = _panel(Vector2(800, 0))
 	var col: VBoxContainer = _menu.get_child(0)
 	var title := UiStyle.label("メニュー", 30, GameConfig.COLOR_INK)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(title)
-	_menu_button(col, "やり直し", _menu_action.bind("restart"))
-	_menu_button(col, "役を変えて新しい試合", _menu_action.bind("toggle_role"))
-	_menu_button(col, "上から見る(確認用)", _menu_action.bind("debug_top_camera"))
-	_personality_button = _menu_button(col, "", _toggle_personality)
-	_shake_button = _menu_button(col, "", _toggle_shake)
-	_language_button = _menu_button(col, "", _menu_action.bind("toggle_language"))
-	_menu_button(col, "🔊 音の大きさ", _show_volume)
-	_menu_button(col, "あそびかた", _show_help)
-	_menu_button(col, "チュートリアル(遊び方の練習)", _menu_action.bind("tutorial"))
+	# (ボタンが多いので2列に並べる。1列だと画面の高さに入らず、上下がはみ出していた)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 10)
+	col.add_child(grid)
+	_menu_button(grid, "やり直し", _menu_action.bind("restart"))
+	_menu_button(grid, "役を変えて新しい試合", _menu_action.bind("toggle_role"))
+	_menu_button(grid, "ロビーにもどる", _menu_action.bind("back_to_lobby"))
+	_menu_button(grid, "上から見る(確認用)", _menu_action.bind("debug_top_camera"))
+	_personality_button = _menu_button(grid, "", _toggle_personality)
+	_shake_button = _menu_button(grid, "", _toggle_shake)
+	_language_button = _menu_button(grid, "", _menu_action.bind("toggle_language"))
+	_menu_button(grid, "🔊 音の大きさ", _show_volume)
+	_menu_button(grid, "あそびかた", _show_help)
+	_menu_button(grid, "チュートリアル(遊び方の練習)", _menu_action.bind("tutorial"))
 	if GameConfig.SHOW_PHOTO_MODE:
-		_menu_button(col, "撮影モード(開発用)", _menu_action.bind("photo_mode"))
-		_menu_button(col, "UIを全部消す(撮影用・長押しで戻る)", _menu_action.bind("hide_ui"))
-		_menu_button(col, "次のラウンドを停電にする(開発用)", _menu_action.bind("debug_blackout_next"))
+		_menu_button(grid, "撮影モード(開発用)", _menu_action.bind("photo_mode"))
+		_menu_button(grid, "UIを全部消す(撮影用・長押しで戻る)", _menu_action.bind("hide_ui"))
+		_menu_button(grid, "次のラウンドを停電にする(開発用)", _menu_action.bind("debug_blackout_next"))
+	for b in grid.get_children():
+		(b as Control).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_menu_button(col, "とじる", close_menu, true)
 	_update_menu_texts()
 
