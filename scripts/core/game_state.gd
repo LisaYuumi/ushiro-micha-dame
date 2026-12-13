@@ -1384,13 +1384,15 @@ func oni_drop(actor_id: int) -> bool:
 	if not _is_player_oni(actor_id) or phase != Phase.WALKING:
 		return false
 	var crossing := _nearest_seat_crossing()
-	if absf(oni_angle - crossing) * GameConfig.ONI_WALK_RADIUS > GameConfig.ONI_DROP_REACH:
+	if not _drop_in_reach():
+		# (席と席のまん中あたり: どちらに落ちるか分かりにくいので落とせない)
 		events.append({"type": "drop_failed", "actor": actor_id})
 		return false
 	if get_actor_at_seat(_seat_at_angle(crossing)) == null:
 		# お手つきで抜けた人の空いた席には落とせない
 		events.append({"type": "drop_failed", "actor": actor_id, "reason": "empty"})
 		return false
+	# 真うしろでなくても、その人の席の真うしろに落ちる
 	drop_angle = crossing
 	drop_target_seat = _seat_at_angle(crossing)
 	_drop()
@@ -1421,6 +1423,22 @@ func _emit_fake_drop() -> void:
 
 func _is_player_oni(actor_id: int) -> bool:
 	return oni_is_player and actor_id == oni_id
+
+
+## 人の鬼が、いま「落とす」を押したら、だれの席のうしろに落ちるか(席の番号)。落とせないなら -1
+## (席と席のまん中あたり・空いた席・歩いているとき以外)。鬼の画面の光る地面とボタンの名前もこれを使う
+func oni_drop_seat() -> int:
+	if phase != Phase.WALKING or seat_count <= 0 or not _drop_in_reach():
+		return -1
+	var seat := _seat_at_angle(_nearest_seat_crossing())
+	return seat if get_actor_at_seat(seat) != null else -1
+
+
+## 鬼がいちばん近い席の「落とせる範囲」にいるか(GameConfig.DROP_REACH_RATIO・DROP_MIDDLE_DEAD_RATIO)
+func _drop_in_reach() -> bool:
+	var step := TAU / seat_count
+	var off := absf(oni_angle - _nearest_seat_crossing()) / step
+	return off <= minf(GameConfig.DROP_REACH_RATIO, 0.5 - GameConfig.DROP_MIDDLE_DEAD_RATIO)
 
 
 ## 鬼にいちばん近い「席の真後ろ」の角度

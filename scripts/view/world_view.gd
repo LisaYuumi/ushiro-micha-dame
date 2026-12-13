@@ -50,6 +50,10 @@ const STAMP_RING_COLOR := Color("FFC93C")
 var _obstacle_nodes := {}
 ## 追いかけっこ: 自分の列の前の障害物の上の「!」(障害物の id -> Label3D。自分の画面だけ)
 var _warn_nodes := {}
+## 人の鬼の画面だけ: 「いま落とすと、だれのうしろに落ちるか」の席のうしろの地面をうっすら光らせる
+var _drop_glow: MeshInstance3D
+var _drop_glow_seat := -1
+var _drop_glow_t := 0.0
 ## 自分の走る速さ(m/秒。輪にそって。なめらかにした値)と、前のフレームの輪の上の位置
 var _warn_speed := 0.0
 var _warn_last_arc := INF
@@ -300,6 +304,8 @@ func build(state: GameState) -> void:
 	_build_oni_shadow()
 	_milk_rings.clear()
 	_stamp_ring = null
+	_drop_glow = null
+	_drop_glow_seat = -1
 	_build_sounds(state)
 	_build_cameras(state)
 	# 名札(送れない相手は薄く出る)
@@ -943,6 +949,54 @@ func _build_podium() -> void:
 	_item_part(Vector3(0.16, 0.05, 0.08), Vector3(0.22, 1.005, -0.08), Color("F2C14E"), 0.015, 0.006)
 	for k in 3:
 		_item_part(Vector3(0.025, 0.025, 0.07), Vector3(0.18 + k * 0.035, 1.04, -0.08), Color.WHITE, 0.008)
+
+
+## 人の鬼の画面だけ: いま「落とす」を押したら落ちる席(seat。-1 なら出さない)のうしろの地面を、
+## うっすら光らせる(落とし物が落ちる場所。ふわっと明るくなったり暗くなったりする)。
+## ほかの人の画面には出さない(落とし場所のヒントにならないように。main が鬼のときだけ渡す)
+func set_drop_hint(state: GameState, seat: int, delta: float) -> void:
+	if seat < 0:
+		if _drop_glow and _drop_glow.visible:
+			_drop_glow.visible = false
+		_drop_glow_seat = -1
+		return
+	if _drop_glow == null:
+		# (教室の床も砂浜も黄色っぽいので、水色に光らせる。まん中はうすく、ふちが少し明るい輪)
+		var g := Gradient.new()
+		g.set_color(0, Color(0.6, 0.95, 1.0, 0.55))
+		g.set_color(1, Color(0.4, 0.85, 1.0, 0.0))
+		g.add_point(0.72, Color(0.75, 1.0, 1.0, 1.0))
+		var tex := GradientTexture2D.new()
+		tex.gradient = g
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.5, 0.5)
+		tex.fill_to = Vector2(0.5, 0.0)
+		tex.width = 64
+		tex.height = 64
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_texture = tex
+		mat.albedo_color = Color(1, 1, 1, 0.6)
+		var plane := PlaneMesh.new()
+		plane.size = Vector2(2.2, 2.2)
+		_drop_glow = MeshInstance3D.new()
+		_drop_glow.mesh = plane
+		_drop_glow.material_override = mat
+		_drop_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_drop_glow)
+	if seat != _drop_glow_seat:
+		_drop_glow_seat = seat
+		_drop_glow_t = 0.0
+		var ang := state.seat_angle(seat)
+		# (落とし物が落ちる場所を中心に、少し席のほうへ寄せる。鬼の足もとのすぐ横だと、カメラの下のはしに切れて見えにくい)
+		var r := GameConfig.DROP_RADIUS - 0.35
+		_drop_glow.position = Vector3(sin(ang) * r, 0.02, cos(ang) * r)
+	_drop_glow_t += delta
+	_drop_glow.visible = true
+	# (出たときはふわっと。そのあとゆっくり明るくなったり暗くなったり)
+	var a := minf(_drop_glow_t / 0.2, 1.0) * (0.8 + 0.2 * sin(_drop_glow_t * 4.0))
+	(_drop_glow.material_override as StandardMaterial3D).albedo_color.a = a
 
 
 ## 足もとのぼんやりした丸い影(まん中が濃く、外にいくほど薄い)

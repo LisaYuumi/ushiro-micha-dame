@@ -800,6 +800,13 @@ func _physics_process(delta: float) -> void:
 	touch.heart.set_level(view.oni_near_level() if GameConfig.HEART_ENABLED else 0.0)
 	touch.heart.set_avoid([hud.send_panel_rect(), hud.my_cards_rect()])
 	touch.set_milk_state(state.milk_left, _milk_aiming)
+	# 人の鬼の画面だけ: いま落とすと、だれのうしろに落ちるか(その席のうしろの地面が光る・ボタンに名前)。
+	# 席と席のまん中では光らせず、ボタンを薄くする。ほかの人の画面には出さない(落とし場所のヒントにならないように)
+	var oni_walking := _i_am_oni() and state.phase == GameState.Phase.WALKING
+	var drop_seat := state.oni_drop_seat() if oni_walking else -1
+	var drop_who := state.get_actor_at_seat(drop_seat) if drop_seat >= 0 else null
+	touch.set_drop_target(_name(drop_who.id) if drop_who else "", oni_walking)
+	view.set_drop_hint(state, drop_seat, delta)
 	var judged := state.phase == GameState.Phase.WALKING or state.phase == GameState.Phase.DROPPED
 	touch.set_looks_left(me.looks_left if judged else -1, judged and me.looking_back)
 	# 勝敗が出ている間は、名札とゲーム用のボタンを隠して結果カードだけにする(⚙は残す)
@@ -2000,7 +2007,7 @@ func _show_event(e: Dictionary) -> void:
 		"drop_failed":
 			if e["actor"] == me:
 				var empty: bool = e.get("reason", "") == "empty"
-				hud.show_message(tr("空いた席には落とせない") if empty else tr("席の後ろで押してね"), Color(0.3, 0.3, 0.3), 1.0)
+				hud.show_message(tr("空いた席には落とせない") if empty else tr("席と席のまん中では落とせない"), Color(0.3, 0.3, 0.3), 1.0)
 		"milk_failed":
 			if e["actor"] == me:
 				hud.show_message(tr("かける人をタップしてね"), Color(0.3, 0.3, 0.3), 1.0)

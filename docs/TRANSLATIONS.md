@@ -17,7 +17,7 @@
 
 訳さないもの: 人の名前の例(あおい)、書道の字の飾り(友・夢・花)、絵文字。
 
-## 一覧(674)
+## 一覧(676)
 
 | キー(日本語の元の文) | 英語 |
 |---|---|
@@ -123,7 +123,9 @@
 | つるっ! %s が転んだ | Whoops! %s fell |
 | もう振り向けない!<br>(1ラウンド%d回まで) | No more looks!<br>(%d per round) |
 | 空いた席には落とせない | Can't drop behind an empty seat |
-| 席の後ろで押してね | Press it behind a seat |
+| 席と席のまん中では落とせない | Can't drop between two seats |
+| %sの<br>うしろに落とす | Drop behind<br>%s |
+| 地面が光っている人のうしろに落とせるよ | You can drop it behind the person whose floor is glowing |
 | 牛乳かけられた! | You got milk! |
 | %s に牛乳! | Milk on %s! |
 | お手つき!<br>真ん中でお休み(このラウンド0点) | Wrong look!<br>Rest in the middle (0 pts this round) |

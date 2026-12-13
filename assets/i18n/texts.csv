@@ -136,7 +136,12 @@ A slot opens as the oni moves on"
 (1ラウンド%d回まで)","No more looks!
 (%d per round)"
 空いた席には落とせない,空いた席には落とせない,Can't drop behind an empty seat
-席の後ろで押してね,席の後ろで押してね,Press it behind a seat
+席と席のまん中では落とせない,席と席のまん中では落とせない,Can't drop between two seats
+"%sの
+うしろに落とす","%sの
+うしろに落とす","Drop behind
+%s"
+地面が光っている人のうしろに落とせるよ,地面が光っている人のうしろに落とせるよ,You can drop it behind the person whose floor is glowing
 牛乳かけられた!,牛乳かけられた!,You got milk!
 %s に牛乳!,%s に牛乳!,Milk on %s!
 "お手つき!

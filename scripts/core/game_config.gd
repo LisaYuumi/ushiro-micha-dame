@@ -205,8 +205,12 @@ const BOT_TURN_MIN_AFTER_PASS := 5.0
 ## 歩く速さの範囲(メートル/秒)。スティック左でゆっくり、右で速く。何もしなければ ONI_WALK_SPEED
 const ONI_WALK_SPEED_MIN := 0.3
 const ONI_WALK_SPEED_MAX := 1.2
-## 「落とす」「ふり」が効く範囲: 席の真後ろからこの距離(メートル、輪にそって)以内
-const ONI_DROP_REACH := 1.4
+## 人の鬼の「落とす」: 押したら、いちばん近い人の席のうしろに自動で落ちる(真うしろでなくてよい)。
+## 落とせるのは、その席を中心に、となりの席までのきょりの DROP_REACH_RATIO まで(輪にそって)。
+## ただし、席と席のまん中から、席の間の DROP_MIDDLE_DEAD_RATIO 以内では落とせない(どちらに落ちるか分かりにくいので)。
+## 2つのうち、せまいほうが効く(0.6 と 0.1 なら、席から席の間の 0.4 まで。まん中の 2割 は落とせない)
+const DROP_REACH_RATIO := 0.6
+const DROP_MIDDLE_DEAD_RATIO := 0.1
 ## この周数を歩いても落とさなければ、次の席の後ろで自動的に落とす
 const ONI_MAX_LAPS_BEFORE_DROP := 4
 ## 鬼の「ふり」の物音で、その席のボットがだまされて振り向く確率(0〜1)

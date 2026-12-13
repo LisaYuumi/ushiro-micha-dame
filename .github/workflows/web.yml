@@ -79,6 +79,15 @@ jobs:
             exit 1
           fi
 
+      - name: Check oni drop range and hints
+        run: |
+          timeout 600 ~/godot/godot --headless -s res://tests/oni_drop_test.gd 2>&1 | tee drop.log
+          grep -q "ONI DROP PASSED" drop.log
+          if grep -nE "SCRIPT ERROR|Parse Error|FAIL:" drop.log; then
+            echo "::error::鬼の「落とす」の範囲・光る地面・ボタンの名前が動いていません(上のログを参照)"
+            exit 1
+          fi
+
       - name: Check chase hints (stick intro and obstacle "!")
         run: |
           timeout 600 ~/godot/godot --headless -s res://tests/chase_hint_test.gd 2>&1 | tee chase.log

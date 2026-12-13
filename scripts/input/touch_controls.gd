@@ -38,6 +38,10 @@ var _personality_button: Button
 var _shake_button: Button
 var _language_button: Button
 var _stick: VirtualStick
+## 鬼の「落とす」ボタンと、その名前(「〇〇の/うしろに落とす」)
+var _drop_button: Button
+var _drop_label: Label
+var _drop_shown := "?"
 ## いま追いかけっこで走っているか(走り始めを見つける)
 var _stick_chase := false
 ## 「振り向く」ボタンの矢印・文字・残りの回数のバッジ
@@ -73,7 +77,8 @@ func _ready() -> void:
 	# 鬼のとき: 右下に「落とす」、その左に「牛乳」と「フェイク」
 	# (「止まる」ボタンはない。スティックを歩く向きと反対に倒すと止まり、倒し続けると戻る)
 	var drop := _add_button("", "oni_drop", Vector2(1, 1), Rect2(-UiStyle.SAFE - 220, -250, 220, 220), 36)
-	_icon_face(drop, "drop", "落とす", Vector2(96, 80), 32, GameConfig.COLOR_PAPER)
+	_drop_label = _icon_face(drop, "drop", "落とす", Vector2(96, 80), 32, GameConfig.COLOR_PAPER)
+	_drop_button = drop
 	_item_icons.append(drop.get_child(drop.get_child_count() - 1).get_child(0) as ButtonIcon)
 	_oni_buttons.append(drop)
 	# 牛乳(押す→「えいっ」になる→座っている人をタップしてかける。もう一度押すとやめる。1ラウンド1回)
@@ -488,6 +493,25 @@ func set_stick_visible(v: bool, chase: bool = false) -> void:
 		Profile.chase_runs += 1
 		Profile.save()
 	_stick_chase = run
+
+
+## 鬼の「落とす」ボタン: いま押したら落ちる人の名前を出す(「〇〇の/うしろに落とす」)。
+## walking = 鬼が歩いている(落とす前)。歩いているのに落とせない場所(席と席のまん中・空いた席)では、ボタンを薄くする
+func set_drop_target(target_name: String, walking: bool) -> void:
+	var key := "%s|%s|%s" % [target_name, walking, TranslationServer.get_locale()]
+	if key == _drop_shown:
+		return
+	_drop_shown = key
+	var txt := tr("落とす") if target_name == "" else tr("%sの\nうしろに落とす") % target_name
+	_drop_label.text = txt
+	var base := 32 if target_name == "" else 26
+	_drop_label.add_theme_font_size_override("font_size", UiStyle.fit_size(txt, base, 206.0, 12))
+	_drop_button.modulate.a = 0.45 if walking and target_name == "" else 1.0
+
+
+## いまの「落とす」ボタンの文字と薄さ(テスト用)
+func drop_button_state() -> Dictionary:
+	return {"text": _drop_label.text, "alpha": _drop_button.modulate.a}
 
 
 ## スティックの「気づかせる」動き(テスト・撮影用)
