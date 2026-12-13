@@ -48,6 +48,8 @@ static var screen_shake := true
 static var tutorial := 0
 ## 心臓の音(鬼がうしろにいる合図)の説明を、もう見たか(はじめての1回だけ出す)
 static var heart_hint := false
+## 追いかけっこで走った回数(スティックの指のお手本は、これが STICK_DEMO_RUNS 回になるまで見せる)
+static var chase_runs := 0
 ## 1試合のラウンド数(準備画面・待合室で選ぶ。GameConfig.ROUNDS_CHOICES のどれか)
 static var rounds := GameConfig.ROUNDS_PER_MATCH
 ## ひとりで遊ぶ: 最初に自分が鬼をやるか(準備画面のチェック)
@@ -109,6 +111,7 @@ static func load_saved() -> void:
 	tutorial = clampi(int(cfg.get_value("profile", "tutorial", 0)), 0, 2)
 	players = clampi(int(cfg.get_value("profile", "players", GameConfig.PLAYER_COUNT_DEFAULT)), GameConfig.PLAYER_COUNT_MIN, GameConfig.PLAYER_COUNT_MAX)
 	heart_hint = bool(cfg.get_value("profile", "heart_hint", false))
+	chase_runs = maxi(int(cfg.get_value("profile", "chase_runs", 0)), 0)
 	rounds = clean_rounds(int(cfg.get_value("profile", "rounds", GameConfig.ROUNDS_PER_MATCH)))
 	oni_first = bool(cfg.get_value("profile", "oni_first", false))
 
@@ -150,6 +153,7 @@ static func save() -> void:
 	cfg.set_value("profile", "tutorial", tutorial)
 	cfg.set_value("profile", "players", players)
 	cfg.set_value("profile", "heart_hint", heart_hint)
+	cfg.set_value("profile", "chase_runs", chase_runs)
 	cfg.set_value("profile", "rounds", rounds)
 	cfg.set_value("profile", "oni_first", oni_first)
 	cfg.save(PATH)

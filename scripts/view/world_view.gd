@@ -48,6 +48,11 @@ const STAMP_RING_COLOR := Color("FFC93C")
 ## 床のバナナの皮の見た目(状態の bananas と同じ数だけ出す)
 ## 追いかけっこのコースの障害物(とバナナの皮)の見た目(障害物の id -> Node3D)
 var _obstacle_nodes := {}
+## 追いかけっこ: 自分の列の前の障害物の上の「!」(障害物の id -> Label3D。自分の画面だけ)
+var _warn_nodes := {}
+## 自分の走る速さ(m/秒。輪にそって。なめらかにした値)と、前のフレームの輪の上の位置
+var _warn_speed := 0.0
+var _warn_last_arc := INF
 ## 鬼が自分の後ろに来たとき、自分の前の床に映る影
 var _oni_shadow: MeshInstance3D
 var _oni_shadow_mat: StandardMaterial3D
@@ -230,6 +235,8 @@ func build(state: GameState) -> void:
 	_t_state = ""
 	_shake_left = 0.0
 	_obstacle_nodes.clear()
+	_warn_nodes.clear()
+	_warn_last_arc = INF
 	_milk_nodes.clear()
 
 	_beach = state.stage == "beach"
@@ -409,6 +416,7 @@ func sync(state: GameState, delta: float) -> void:
 					lab.outline_modulate = Color(o.r * wb, o.g * wb, o.b * wb, o.a)
 	apply_night_light(state)
 	_update_obstacles(state)
+	_update_obstacle_warn(state, delta)
 	_update_oni_shadow(state)
 	_update_heart(state, delta)
 	_update_lobby_view(state, delta)
@@ -2213,6 +2221,70 @@ func _update_obstacles(state: GameState) -> void:
 		if not alive.has(id):
 			(_obstacle_nodes[id] as Node3D).queue_free()
 			_obstacle_nodes.erase(id)
+
+
+## 追いかけっこ: 自分が走っている列の前に障害物が近づいたら、ぶつかる GameConfig.OBSTACLE_WARN_TIME 秒くらい前に、
+## その障害物の上に「!」をピョコッと出す(自分の画面だけ。いまの走る速さから計算。列を変えた・通りすぎたら消す)
+func _update_obstacle_warn(state: GameState, delta: float) -> void:
+	var me := state.get_local_player()
+	var want := {}
+	if me != null and state.is_runner(me) and _cer_mode == "":
+		var r := maxf(me.run_r, 0.1)
+		var arc := state.runner_angle(me) * r
+		if _warn_last_arc == INF:
+			_warn_speed = GameConfig.CHASE_SPEED
+		elif delta > 0.0:
+			var d := wrapf(arc - _warn_last_arc, -PI * r, PI * r)
+			_warn_speed = lerpf(_warn_speed, maxf(d / delta, 0.0), clampf(delta * 6.0, 0.0, 1.0))
+		_warn_last_arc = arc
+		# (転んで止まっている間は出さない。走り出したら、また計算する。
+		#  ぶつかるのは障害物の OBSTACLE_HIT_ARC 手前なので、その分を足す)
+		if _warn_speed > 0.4:
+			var ahead := state.obstacle_ahead(me, GameState.nearest_lane(me.run_r),
+					_warn_speed * GameConfig.OBSTACLE_WARN_TIME + GameConfig.OBSTACLE_HIT_ARC)
+			if not ahead.is_empty() and float(ahead["dist"]) > GameConfig.OBSTACLE_HIT_ARC:
+				want[int(ahead["obstacle"]["id"])] = ahead["obstacle"]
+	else:
+		_warn_last_arc = INF
+	for id in _warn_nodes.keys():
+		if not want.has(id):
+			var old: Label3D = _warn_nodes[id]
+			_warn_nodes.erase(id)
+			if is_instance_valid(old):
+				var tw := old.create_tween()
+				tw.tween_property(old, "scale", Vector3.ZERO, 0.1)
+				tw.tween_callback(old.queue_free)
+	for id in want:
+		var top := state.obstacle_position(want[id]) + Vector3(0, 1.35, 0)
+		if not _warn_nodes.has(id):
+			var l := Label3D.new()
+			l.text = "!"
+			l.font = HudFont.get_font()
+			l.font_size = 150
+			l.pixel_size = 0.009
+			l.outline_size = 28
+			l.outline_modulate = GameConfig.COLOR_INK
+			l.modulate = Color(1.0, 0.82, 0.1)
+			l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			l.no_depth_test = true
+			l.render_priority = 2
+			l.scale = Vector3.ONE * 0.2
+			add_child(l)
+			var tw := l.create_tween()
+			tw.tween_property(l, "scale", Vector3.ONE * 1.3, 0.1)
+			tw.tween_property(l, "scale", Vector3.ONE, 0.08)
+			_warn_nodes[id] = l
+			l.set_meta("t", 0.0)
+		var lab: Label3D = _warn_nodes[id]
+		var t := float(lab.get_meta("t")) + delta
+		lab.set_meta("t", t)
+		# (小さくピョコピョコ上下)
+		lab.position = top + Vector3(0, absf(sin(t * 9.0)) * 0.12, 0)
+
+
+## 自分の列の前の障害物に出ている「!」の数(テスト用)
+func obstacle_warn_count() -> int:
+	return _warn_nodes.size()
 
 
 ## 障害物の形(教室の物)。低い物: バケツ・バナナ(ジャンプで越えられる)/高い物: 椅子・机(列を変えてよける)

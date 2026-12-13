@@ -249,7 +249,7 @@ func _go(step: String) -> void:
 					tr("じつは本当に落ちてるよ!\n「振り向く」ボタンで拾おう")), false)
 		"chase":
 			_say(_ctrl(tr("鬼を追いかけてタッチ!\nA・Dキーで障害物をよける"),
-					tr("鬼を追いかけてタッチ!\nスティックを左右に倒して障害物をよける")), false, _point_actor(s.oni_id))
+					tr("鬼を追いかけてタッチ!\nスティックを左右に動かしてよけよう")), false, _point_actor(s.oni_id))
 		"vote":
 			_say(tr("さいごに、ウソをついた手下はだれか、みんなで投票しよう"), false)
 		"vote_now":

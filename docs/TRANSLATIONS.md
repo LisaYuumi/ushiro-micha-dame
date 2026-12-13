@@ -17,7 +17,7 @@
 
 訳さないもの: 人の名前の例(あおい)、書道の字の飾り(友・夢・花)、絵文字。
 
-## 一覧(673)
+## 一覧(674)
 
 | キー(日本語の元の文) | 英語 |
 |---|---|
@@ -339,7 +339,8 @@
 | じつは本当に落ちてるよ!<br>スペースキーで振り向いて拾おう | It really is behind you!<br>Press Space to look back and grab it |
 | じつは本当に落ちてるよ!<br>「振り向く」ボタンで拾おう | It really is behind you!<br>Tap Look back to grab it |
 | 鬼を追いかけてタッチ!<br>A・Dキーで障害物をよける | Chase the oni and tag them!<br>Use A/D to dodge obstacles |
-| 鬼を追いかけてタッチ!<br>スティックを左右に倒して障害物をよける | Chase the oni and tag them!<br>Push the stick left/right to dodge |
+| 鬼を追いかけてタッチ!<br>スティックを左右に動かしてよけよう | Chase the oni and tag them!<br>Move the stick left/right to dodge |
+| よける | Dodge |
 | さいごに、ウソをついた手下はだれか、みんなで投票しよう | Finally, everyone votes on who the lying minion was |
 | 「落ちてないよ」とウソをついた人をクリックして投票! | Click the one who lied "nothing's there" to vote! |
 | 「落ちてないよ」とウソをついた人をタップして投票! | Tap the one who lied "nothing's there" to vote! |

@@ -38,6 +38,8 @@ var _personality_button: Button
 var _shake_button: Button
 var _language_button: Button
 var _stick: VirtualStick
+## いま追いかけっこで走っているか(走り始めを見つける)
+var _stick_chase := false
 ## 「振り向く」ボタンの矢印・文字・残りの回数のバッジ
 var _look_arrow: Control
 var _look_title: Label
@@ -110,8 +112,8 @@ func _ready() -> void:
 	stick.anchor_top = 1
 	stick.anchor_bottom = 1
 	stick.offset_left = UiStyle.SAFE
-	stick.offset_top = -250
-	stick.offset_right = UiStyle.SAFE + 220
+	stick.offset_top = -30 - VirtualStick.SIZE
+	stick.offset_right = UiStyle.SAFE + VirtualStick.SIZE
 	stick.offset_bottom = -30
 	_stick = stick
 	# 右上: ⚙ボタン(開発用の操作や「あそびかた」はメニューの中)
@@ -472,11 +474,25 @@ func set_result_mode(v: bool) -> void:
 	_result = v
 
 
-## ジョイスティックは、立っているとき(鬼・追いかける人)だけ出す
-func set_stick_visible(v: bool) -> void:
+## ジョイスティックは、立っているとき(鬼・追いかける人)だけ出す。
+## chase = 追いかけっこで走っている: 上に「よける」。走り始めたら、ポンと出てゆれる(はじめの数回は指のお手本も)
+func set_stick_visible(v: bool, chase: bool = false) -> void:
 	v = v and not _result
 	if _stick.visible != v:
 		_stick.visible = v
+	var run := v and chase
+	_stick.set_dodge_label(run)
+	if run and not _stick_chase:
+		# 走った回数は端末に覚える(指のお手本は STICK_DEMO_RUNS 回まで)
+		_stick.play_intro(Profile.chase_runs < GameConfig.STICK_DEMO_RUNS)
+		Profile.chase_runs += 1
+		Profile.save()
+	_stick_chase = run
+
+
+## スティックの「気づかせる」動き(テスト・撮影用)
+func stick() -> VirtualStick:
+	return _stick
 
 
 func toggle_menu() -> void:

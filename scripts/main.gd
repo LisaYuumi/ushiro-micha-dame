@@ -809,7 +809,7 @@ func _physics_process(delta: float) -> void:
 	touch.set_oni_mode(_i_am_oni(),
 			(me.role == GameState.Role.SEATED or out) and state.phase == GameState.Phase.CHASE, out, runner)
 	# スティックは、鬼が歩いているときと、追いかけっこで走っているとき(左右によける)
-	touch.set_stick_visible(me.role == GameState.Role.ONI or runner)
+	touch.set_stick_visible(me.role == GameState.Role.ONI or runner, runner)
 	# 手下を当てる投票(教室のまま)と発表: 少し高いところから全員を映し、名札を出す
 	var voting := showing_result and state.voting_open and not state.match_over
 	var revealing := showing_result and not state.voting_open and state.reveal_left >= 0.0 and not state.match_over

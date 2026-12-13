@@ -596,6 +596,9 @@ func update(state: GameState, cam: Camera3D) -> void:
 			var c := nodes[i] as Control
 			c.position = (pos[i] as Vector2).floor()
 			c.visible = (not _bubbles_hidden or _vote_on) and i < count
+			# (チュートリアルの説明文: 上に持ち上げてもよけきれなかった言葉は、説明文の裏に隠れるので出さない。横にはずらさない)
+			if c.visible and text_keepout.has_area() and Rect2(c.position, c.size).intersects(text_keepout):
+				c.visible = false
 			if not _vote_on:
 				c.modulate.a = [1.0, 0.85, 0.7][mini(nodes.size() - 1 - i, 2)] * float(_bubble_dim.get(id, 1.0))
 	# 投票の目印: 落とし物の上の「▼」(上下にぴょこぴょこ)と、お手つきの人の頭の上(吹き出しの上)の「ガーン!」

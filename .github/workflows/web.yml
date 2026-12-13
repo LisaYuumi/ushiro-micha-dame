@@ -79,6 +79,15 @@ jobs:
             exit 1
           fi
 
+      - name: Check chase hints (stick intro and obstacle "!")
+        run: |
+          timeout 600 ~/godot/godot --headless -s res://tests/chase_hint_test.gd 2>&1 | tee chase.log
+          grep -q "CHASE HINT PASSED" chase.log
+          if grep -nE "SCRIPT ERROR|Parse Error|FAIL:" chase.log; then
+            echo "::error::追いかけっこのスティックの案内・障害物の「!」が動いていません(上のログを参照)"
+            exit 1
+          fi
+
       - name: Check host leaving (guests go back to the lobby)
         run: |
           timeout 600 ~/godot/godot --headless -s res://tests/host_leave_test.gd 2>&1 | tee leave.log
