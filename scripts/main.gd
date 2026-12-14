@@ -2187,6 +2187,16 @@ func _show_result(r: Dictionary) -> void:
 		hud.confetti()
 	hud.show_banner(title, color, GameConfig.VOTE_INTRO_TIME - 0.2, 72)
 	hud.show_message(sub, Color(0.3, 0.3, 0.3), GameConfig.VOTE_INTRO_TIME - 0.2)
+	# 勝ち負けの点: 「あなた 〇点」の横に「−3」、すぐ下に「−3 負けちゃった…」(勝った人は「+3 勝ち!」)。
+	# 前は何も出ず、点数の札が急に下がって、教えた点が消えたように見えた。本人の画面だけ
+	var mult := state.score_mult()
+	if r["loser"] == me:
+		hud.score_pop(HudPoints.text(GameConfig.SCORE_LOSE * mult, mult), Color(0.85, 0.2, 0.2), tr("負けちゃった…"))
+	elif r["winner"] == me:
+		var pts: int = {"sat": GameConfig.SCORE_ONI_SAT, "missed": GameConfig.SCORE_ONI_UNNOTICED,
+				"all_out": GameConfig.SCORE_ONI_ALL_OUT, "touched": GameConfig.SCORE_CHASER_TOUCHED}.get(str(r["reason"]), 0)
+		if pts != 0:
+			hud.score_pop(HudPoints.text(pts * mult, mult), Color(0.85, 0.5, 0.05), tr("勝ち!"))
 
 
 ## 結果カードで、手下だと思う人に投票した

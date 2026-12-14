@@ -458,6 +458,8 @@ EN = {
     "%sを助けた!": "Helped %s!",
     "だました!": "Fooled them!",
     "手下を当てた!": "Caught a minion!",
+    "負けちゃった…": "You lost…",
+    "勝ち!": "You won!",
     "みんなで遊ぶ": "Play Together",
     "◀ はじめてならこちら!": "◀ New? Start here!",
     "← もどる": "← Back",
