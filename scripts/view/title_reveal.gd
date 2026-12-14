@@ -48,7 +48,8 @@ const COLOR_GOLD_DARK := Color("B07A10")
 const COLOR_FUNNY := Color("6E56A8")
 const COLOR_TITLE := Color("7A3FB8")
 ## 称号のない人のポーズ(順番に。全員が同じ棒立ちにならないように)
-const OTHER_GESTURES := ["peace", "wave", "", "cheer", "wave", "peace", "", "wave", "cheer", "peace"]
+## 記念写真で、称号のない人(1位でない人)のポーズ(大きなポーズの cheer は1位だけ)
+const OTHER_GESTURES := ["peace", "wave", "", "peace", "wave", "", "peace", "wave", "", "peace"]
 
 const DIM_SHADER := """
 shader_type canvas_item;
@@ -90,12 +91,13 @@ var _reason: Label
 var _podium_ui: Control
 var _podium_tags := {}
 var _photo_ui: Control
-var _badges := {}
+## 記念写真の名札の中の称号・名前の文字(id -> Label)と、名札の幅
+var _tag_titles := {}
+var _tag_names := {}
+var _tag_w := 140.0
 var _names := {}
 var _next_button: Button
 var _skip_button: Button
-## バッジの下の三角(頭を指す) [バッジの下のまん中, 頭の上の y, 色]
-var _badge_tips: Array = []
 ## 3D の画面(カメラ・キャラの並び)を動かすか(撮影モードの4K保存用の写しは false)
 var controls_view := true
 
@@ -625,6 +627,7 @@ func _start_photo(instant: bool) -> void:
 	if _skip_button and is_instance_valid(_skip_button):
 		_skip_button.visible = false
 	var by := Titles.by_actor(_awards)
+	var places := _places()
 	var ranked := []
 	var faces := {}
 	var gestures := {}
@@ -632,16 +635,17 @@ func _start_photo(instant: bool) -> void:
 	for i in _rows.size():
 		var id := int(_rows[i]["title_id"])
 		ranked.append(id)
-		if by.has(id):
-			faces[id] = _face_of(by[id])
+		faces[id] = _face_of(by[id]) if by.has(id) else CharacterModel.WIN
+		# 1位の人(同点なら全員)だけ、大きなポーズ(両手を上げる)。ほかの人は大きなポーズにしない
+		if int(places.get(id, i + 1)) == 1:
+			gestures[id] = "cheer"
+		elif by.has(id) and _gesture_of(by[id]) != "cheer":
 			gestures[id] = _gesture_of(by[id])
 		else:
-			faces[id] = CharacterModel.WIN
-			gestures[id] = "cheer" if i == 0 else str(OTHER_GESTURES[other % OTHER_GESTURES.size()])
-			if i > 0:
-				other += 1
+			gestures[id] = str(OTHER_GESTURES[other % OTHER_GESTURES.size()])
+			other += 1
 	if controls_view:
-		_view.ceremony_photo(ranked, faces, gestures, instant)
+		_view.ceremony_photo(ranked, faces, gestures, instant, places)
 	if instant:
 		_build_photo_ui()
 		_flashed = true
@@ -671,101 +675,101 @@ func _build_photo_ui() -> void:
 	_photo_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_photo_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_photo_ui)
-	# 上: 「記念写真」とゲームの名前・舞台
-	var head := PanelContainer.new()
-	head.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var hst := UiStyle.box(GameConfig.COLOR_PAPER, true, 22, 4)
-	hst.content_margin_left = 28
-	hst.content_margin_right = 28
-	hst.content_margin_top = 8
-	hst.content_margin_bottom = 8
-	head.add_theme_stylebox_override("panel", hst)
-	var hcol := VBoxContainer.new()
-	hcol.add_theme_constant_override("separation", -6)
-	hcol.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var ht := UiStyle.label(tr("記念写真"), 40, COLOR_TITLE)
-	ht.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var hl := UiStyle.label("%s ・ %s" % [tr("うしろ見ちゃダメ!"), tr(Items.STAGE_NAMES.get(_state.stage, "教室"))], 22, GameConfig.COLOR_INK)
-	hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hcol.add_child(ht)
-	hcol.add_child(hl)
-	head.add_child(hcol)
-	_photo_ui.add_child(head)
-	head.reset_size()
-	head.size = head.get_combined_minimum_size()
 	var vp := get_viewport().get_visible_rect().size
-	head.position = Vector2((vp.x - head.size.x) / 2.0, 14.0)
-	_photo_top = head.position.y + head.size.y + 6.0
-	# 頭のすぐ上の称号バッジ(称号のある人だけ)と、足もとの名前と順位・点数
+	# 写真の外(白いふちのまわりと、下のボタンの場所)と、白いふち。写真の中の大きさは、下のボタンを作ってから決める
+	_photo_bg = []
+	for i in 4:
+		var bg := ColorRect.new()
+		bg.color = PHOTO_DESK
+		bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_photo_ui.add_child(bg)
+		_photo_bg.append(bg)
+	_photo_frame = Panel.new()
+	var fst := StyleBoxFlat.new()
+	fst.draw_center = false
+	fst.border_color = Color.WHITE
+	fst.set_border_width_all(int(PHOTO_FRAME))
+	fst.border_width_bottom = int(PHOTO_FRAME_BOTTOM)
+	fst.shadow_color = Color(0, 0, 0, 0.35)
+	fst.shadow_size = 6
+	_photo_frame.add_theme_stylebox_override("panel", fst)
+	_photo_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_photo_ui.add_child(_photo_frame)
+	# 写真の左上に小さく「うしろ見ちゃダメ! ・ 海辺 ・ 12月15日」(写真の日付の文字のような見た目)
+	var d := Time.get_date_dict_from_system()
+	_photo_date = UiStyle.label("%s ・ %s ・ %s" % [tr("うしろ見ちゃダメ!"), tr(Items.STAGE_NAMES.get(_state.stage, "教室")),
+			tr("%d月%d日") % [d["month"], d["day"]]], 18, PHOTO_DATE_COLOR)
+	_photo_date.add_theme_color_override("font_outline_color", Color(0.35, 0.1, 0.0, 0.85))
+	_photo_date.add_theme_constant_override("outline_size", 5)
+	_photo_date.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# 足もとの名札: 上から「称号」(称号のある人だけ。金色か紫の帯)「名前」「順位・点数」
 	for r in _rows:
 		var id := int(r["title_id"])
-		if by.has(id):
-			var a: Dictionary = by[id]
-			var good := str(a.get("tone", "good")) == "good"
-			var b := PanelContainer.new()
-			b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			var bst := UiStyle.box(COLOR_GOLD if good else COLOR_FUNNY, true, 16, 3)
-			bst.content_margin_left = 14
-			bst.content_margin_right = 14
-			bst.content_margin_top = 2
-			bst.content_margin_bottom = 2
-			b.add_theme_stylebox_override("panel", bst)
-			b.add_child(UiStyle.label(Titles.title_text(a), 28, GameConfig.COLOR_INK if good else Color.WHITE))
-			_photo_ui.add_child(b)
-			_badges[id] = b
 		var me: bool = r.get("me", false)
 		var np := PanelContainer.new()
 		np.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var nst := UiStyle.box(Color("FFF1B8") if me else Color.WHITE, false, 12, 4 if me else 3)
 		nst.border_color = GameConfig.COLOR_ACCENT if me else r["color"]
-		nst.content_margin_left = 8
-		nst.content_margin_right = 8
-		nst.content_margin_top = 0
-		nst.content_margin_bottom = 0
+		nst.set_content_margin_all(0)
 		np.add_theme_stylebox_override("panel", nst)
 		var nv := VBoxContainer.new()
-		nv.add_theme_constant_override("separation", -6)
+		nv.add_theme_constant_override("separation", -4)
 		nv.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var mark := str(r.get("mark", ""))
-		# 「鬼やりたい!🙋」を押している人は、名札の上に🙋
-		var wl := UiStyle.label("🙋", 20, GameConfig.COLOR_INK)
-		wl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		wl.visible = id in _state.oni_wants
-		nv.add_child(wl)
-		_want_marks[id] = wl
+		np.add_child(nv)
+		if by.has(id):
+			var a: Dictionary = by[id]
+			var good := str(a.get("tone", "good")) == "good"
+			var band := PanelContainer.new()
+			band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			var bst := StyleBoxFlat.new()
+			bst.bg_color = COLOR_GOLD if good else COLOR_FUNNY
+			bst.corner_radius_top_left = 9
+			bst.corner_radius_top_right = 9
+			bst.content_margin_left = 6
+			bst.content_margin_right = 6
+			bst.content_margin_top = 2
+			bst.content_margin_bottom = 4
+			band.add_theme_stylebox_override("panel", bst)
+			var tl := UiStyle.label(Titles.title_text(a), TAG_TITLE_FONT, GameConfig.COLOR_INK if good else Color.WHITE)
+			tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			tl.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			band.add_child(tl)
+			nv.add_child(band)
+			_tag_titles[id] = tl
+		var nrow := HBoxContainer.new()
+		nrow.alignment = BoxContainer.ALIGNMENT_CENTER
+		nrow.add_theme_constant_override("separation", 2)
+		nrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var nl := UiStyle.label(str(r["name"]), 20, GameConfig.COLOR_INK)
 		nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		nl.clip_text = true
 		nl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		nl.custom_minimum_size = Vector2(76, 0)
-		var sl := UiStyle.label(("%s %s" % [mark, tr("%d点") % int(r["score"])]).strip_edges(), 18,
-				GameConfig.COLOR_ACCENT.darkened(0.2) if mark == "★" else GameConfig.COLOR_INK.lightened(0.3))
+		nrow.add_child(nl)
+		# 「鬼やりたい!🙋」を押している人は、名前の横に🙋
+		var wl := UiStyle.label("🙋", 18, GameConfig.COLOR_INK)
+		wl.visible = id in _state.oni_wants
+		nrow.add_child(wl)
+		_want_marks[id] = wl
+		nv.add_child(nrow)
+		_tag_names[id] = nl
+		var place := int(r.get("place", 0))
+		var rank_text := (tr("%d位") % place + "  ") if place > 0 else ""
+		var sl := UiStyle.label(rank_text + tr("%d点") % int(r["score"]), 17,
+				GameConfig.COLOR_ACCENT.darkened(0.2) if place == 1 else GameConfig.COLOR_INK.lightened(0.3))
 		sl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		nv.add_child(nl)
 		nv.add_child(sl)
-		np.add_child(nv)
 		_photo_ui.add_child(np)
 		_names[id] = np
+	_photo_ui.add_child(_photo_date)
 	# 下: 「次の舞台: ◀ 教室 ▶」と「もう一度あそぶ ▶」「ロビーにもどる」/待っている案内。
 	# (舞台を切りかえても何も動かないように、どれも決まった幅・決まった場所に置く)
-	# 写真を PHOTO_FOOT_DELAY 秒見せてから、画面の下の半透明の帯にまとめて出す(キャラと名札にかからない)
+	# 写真を PHOTO_FOOT_DELAY 秒見せてから、写真の外(白いふちの下)にまとめて出す(キャラと名札にかからない)
 	_foot = Control.new()
 	_foot.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_foot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_photo_ui.add_child(_foot)
-	var band := ColorRect.new()
-	band.color = Color(0.05, 0.04, 0.12, 0.55)
-	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_foot.add_child(band)
-	var y := vp.y - 10.0
-	if show_lobby_button:
-		_lobby_button = _small_button(tr("ロビーにもどる"), func() -> void: lobby_pressed.emit())
-		_lobby_button.size = Vector2(FOOT_BUTTON_W * 0.7, 42)
-		UiStyle.fit(_lobby_button, 24, FOOT_BUTTON_W * 0.7 - 24.0)
-		y -= 42.0
-		_lobby_button.position = Vector2((vp.x - _lobby_button.size.x) / 2.0, y)
-		_foot.add_child(_lobby_button)
-		y -= 6.0
+	# (写真をなるべく大きくするため、下は2段にまとめる: 上の段に「ラウンド・鬼」と「次の舞台」、下の段に「もう一度あそぶ」「ロビーにもどる」)
+	var bottom_row: Array = []
 	if _next_label != "":
 		var nb := Button.new()
 		nb.text = _next_label
@@ -775,20 +779,23 @@ func _build_photo_ui() -> void:
 		nb.pressed.connect(func() -> void:
 			AudioDirector.click()
 			next_pressed.emit())
-		nb.size = Vector2(FOOT_BUTTON_W, 60)
-		y -= 60.0
-		nb.position = Vector2((vp.x - FOOT_BUTTON_W) / 2.0, y)
+		nb.size = Vector2(FOOT_BUTTON_W, 56)
 		_foot.add_child(nb)
 		_next_button = nb
-		y -= 6.0
+		bottom_row.append(nb)
 	if _footer_text != "":
 		var fl := _big_label(_footer_text, 22, Color.WHITE)
-		fl.size = Vector2(vp.x, 30)
-		fl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		y -= 30.0
-		fl.position = Vector2(0, y)
+		fl.reset_size()
+		fl.size = Vector2(fl.get_combined_minimum_size().x, 56)
+		fl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_foot.add_child(fl)
-		y -= 4.0
+		bottom_row.append(fl)
+	if show_lobby_button:
+		_lobby_button = _small_button(tr("ロビーにもどる"), func() -> void: lobby_pressed.emit())
+		_lobby_button.size = Vector2(FOOT_BUTTON_W * 0.7, 48)
+		UiStyle.fit(_lobby_button, 24, FOOT_BUTTON_W * 0.7 - 24.0)
+		_foot.add_child(_lobby_button)
+		bottom_row.append(_lobby_button)
 	# 舞台を選ぶところ: 名前の場所は、いちばん長い名前(英語もふくむ)に合わせた決まった幅で、真ん中そろえ
 	var font: Font = HudFont.get_font()
 	var name_w := 0.0
@@ -822,8 +829,6 @@ func _build_photo_ui() -> void:
 	_refresh_stage()
 	srow.reset_size()
 	var ssz := srow.get_combined_minimum_size()
-	y -= ssz.y
-	srow.position = Vector2(((vp.x - ssz.x) / 2.0), y).floor()
 	srow.size = ssz
 	# その上: 「ラウンド: [3] [5]」(ルーム主だけ選べる。ほかの人には数だけ)と「鬼やりたい!🙋」
 	var orow := HBoxContainer.new()
@@ -852,28 +857,110 @@ func _build_photo_ui() -> void:
 	_refresh_extras()
 	orow.reset_size()
 	var osz := orow.get_combined_minimum_size()
-	y -= osz.y + 6.0
-	orow.position = Vector2(((vp.x - osz.x) / 2.0), y).floor()
 	orow.size = osz
-	_foot_h = vp.y - y + 8.0
-	band.position = Vector2(0, vp.y - _foot_h)
-	band.size = Vector2(vp.x, _foot_h)
+	# 下の段(ボタンを横に並べて、まん中そろえ)
+	var y := vp.y - 8.0
+	var bw := 0.0
+	var bh := 0.0
+	for c in bottom_row:
+		bw += (c as Control).size.x
+		bh = maxf(bh, (c as Control).size.y)
+	bw += 14.0 * maxf(bottom_row.size() - 1, 0)
+	y -= bh
+	var x := (vp.x - bw) / 2.0
+	for c in bottom_row:
+		var cc := c as Control
+		cc.position = Vector2(x, y + (bh - cc.size.y) / 2.0).floor()
+		x += cc.size.x + 14.0
+	# 上の段: 「ラウンド・鬼」と「次の舞台」を横に並べる(入りきらない細い画面では2段)
+	var gap := 36.0
+	if osz.x + gap + ssz.x <= vp.x - 24.0:
+		var hh := maxf(osz.y, ssz.y)
+		y -= hh + 6.0
+		var x0 := (vp.x - (osz.x + gap + ssz.x)) / 2.0
+		orow.position = Vector2(x0, y + (hh - osz.y) / 2.0).floor()
+		srow.position = Vector2(x0 + osz.x + gap, y + (hh - ssz.y) / 2.0).floor()
+	else:
+		y -= ssz.y + 6.0
+		srow.position = Vector2((vp.x - ssz.x) / 2.0, y).floor()
+		y -= osz.y + 6.0
+		orow.position = Vector2((vp.x - osz.x) / 2.0, y).floor()
+	_foot_h = vp.y - y + 4.0
 	_foot.visible = false
 	_foot.modulate.a = 0.0
 	_foot_wait = PHOTO_FOOT_DELAY
-	if controls_view:
-		_view.ceremony_photo_reserve(head.position.y + head.size.y + 8.0, _foot_h + 4.0)
+	# 写真(白いふちの内側): 画面の上と左右に少しすき間をあけ、下はボタンの上まで
+	var m := PHOTO_MARGIN + PHOTO_FRAME
+	_photo_rect = Rect2(m, m, vp.x - m * 2.0, maxf(vp.y - _foot_h - PHOTO_FRAME_BOTTOM - m, 120.0))
+	var outer := _photo_rect.grow_individual(PHOTO_FRAME, PHOTO_FRAME, PHOTO_FRAME, PHOTO_FRAME_BOTTOM)
+	_photo_frame.position = outer.position
+	_photo_frame.size = outer.size
+	# 写真の外(上・左・右・下)をうめる
+	var r_bg: Array = [Rect2(0, 0, vp.x, outer.position.y), Rect2(0, 0, outer.position.x, vp.y),
+			Rect2(outer.end.x, 0, vp.x - outer.end.x, vp.y), Rect2(0, outer.end.y, vp.x, vp.y - outer.end.y)]
+	for i in 4:
+		(_photo_bg[i] as ColorRect).position = (r_bg[i] as Rect2).position
+		(_photo_bg[i] as ColorRect).size = (r_bg[i] as Rect2).size
+	_photo_date.reset_size()
+	_photo_date.position = _photo_rect.position + Vector2(10, 6)
+	# 名札の幅は、となりの人との間隔に合わせる。カメラの距離は名札の高さで決まるので、2回くり返して合わせる
+	for k in 2:
+		var tag_h := _fit_photo_tags()
+		if controls_view:
+			_view.ceremony_photo_reserve(_photo_rect.position.y + PHOTO_DATE_ROOM, vp.y - _photo_rect.end.y + tag_h + 6.0)
 
 
-## 称号のバッジは頭のすぐ上(下向きの三角で頭を指す。となり同士のときだけ上下にずらす)。
-## 名前と順位・点数は、まとめて足もと(床の高さ。1位は台の下)
+## 名札の幅を決める(となりの人との間隔に入る幅。長い称号は2行に折り返し、それでも入らなければ文字を小さく)。
+## 戻り値: いちばん高い名札の高さ(px)
+func _fit_photo_tags(slot: float = -1.0) -> float:
+	if slot < 0.0:
+		slot = _view.photo_slot_px() if controls_view and _view else 140.0
+	var w := clampf(slot - TAG_GAP, TAG_MIN_W, TAG_MAX_W)
+	_tag_w = w
+	var font: Font = HudFont.get_font()
+	var hmax := 0.0
+	for id in _names:
+		var inner := w - 12.0
+		if _tag_titles.has(id):
+			var tl: Label = _tag_titles[id]
+			# 1行に入るなら1行(TAG_TITLE_ONE_LINE_MIN まで小さくしてよい)。入らなければ2行に、同じくらいの長さで分ける
+			# (幅を文字の長さの半分にして折り返す。英語は単語の途中で切らない)。それでも入らなければ文字を小さく
+			var fs := TAG_TITLE_FONT
+			while fs > TAG_TITLE_ONE_LINE_MIN and font.get_string_size(tl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > inner:
+				fs -= 1
+			var tw := font.get_string_size(tl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			if tw <= inner:
+				tl.autowrap_mode = TextServer.AUTOWRAP_OFF
+				tl.custom_minimum_size = Vector2.ZERO
+			else:
+				fs = TAG_TITLE_FONT
+				while fs > TAG_TITLE_MIN and font.get_string_size(tl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x * 0.5 + fs * 1.5 > inner:
+					fs -= 1
+				tw = font.get_string_size(tl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+				tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				tl.custom_minimum_size = Vector2(minf(ceilf(tw * 0.5 + fs * 1.5), inner), 0)
+			tl.add_theme_font_size_override("font_size", fs)
+		var nl: Label = _tag_names[id]
+		var want: Control = _want_marks.get(id)
+		nl.custom_minimum_size = Vector2(minf(font.get_string_size(nl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 2.0,
+				inner - (24.0 if want and want.visible else 0.0)), 0)
+		var np: Control = _names[id]
+		np.custom_minimum_size = Vector2(w, 0)
+		np.reset_size()
+		np.size = np.get_combined_minimum_size()
+		hmax = maxf(hmax, np.size.y)
+	return hmax
+
+
+## 名札は足もと(床の高さ。1位は台の下)。名札の上のまん中を、足もとの真下に。写真の外にはみ出さない
 func _update_photo_ui() -> void:
 	if _photo_ui == null or not is_instance_valid(_photo_ui):
 		return
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
-	var vp := get_viewport().get_visible_rect().size
+	# (名札の幅は、画面の上での、となりの人との足もとの間隔に合わせる。カメラが動き終わったら測り直す)
+	var xs: Array = []
 	for id in _names:
 		var np: Control = _names[id]
 		var feet := _view.actor_point(id, 0.0)
@@ -881,34 +968,18 @@ func _update_photo_ui() -> void:
 		if cam.is_position_behind(feet):
 			continue
 		var p := cam.unproject_position(feet)
-		np.reset_size()
+		xs.append(p.x)
 		np.size = np.get_combined_minimum_size()
-		np.position = Vector2(clampf(p.x - np.size.x / 2.0, 4.0, vp.x - np.size.x - 4.0), minf(p.y + 2.0, vp.y - np.size.y - maxf(86.0, _foot_h + 6.0)))
-	# 称号の札: その人の頭のすぐ上(スタンプと同じ1つの関数で、重なりそうなら上に積む)
-	var entries: Array = []
-	var heads := {}
-	for id in _badges:
-		var b: Control = _badges[id]
-		# (頭のてっぺんの少し上をさす。バンザイの人の頭に札がかからないように)
-		var hp := _view.actor_head_point(id) + Vector3(0, 0.14, 0)
-		if cam.is_position_behind(hp):
-			b.visible = false
-			continue
-		b.visible = true
-		var p := cam.unproject_position(hp)
-		heads[id] = p
-		b.reset_size()
-		b.size = b.get_combined_minimum_size()
-		entries.append({"id": id, "head": p - Vector2(0, 18.0), "size": b.size})
-	var area := Rect2(4.0, _photo_top, vp.x - 8.0, vp.y - _photo_top)
-	var rects: Dictionary = BubbleLayout.stack_above(entries, area, [], {}, 600.0, true)
-	_badge_tips.clear()
-	for id in rects:
-		var r: Rect2 = rects[id]
-		var b: Control = _badges[id]
-		b.position = r.position
-		var p: Vector2 = heads[id]
-		_badge_tips.append([Vector2(clampf(p.x, r.position.x + 16.0, r.end.x - 16.0), r.end.y), p.y - 2.0, (b.get_theme_stylebox("panel") as StyleBoxFlat).bg_color])
+		np.position = Vector2(clampf(p.x - np.size.x / 2.0, _photo_rect.position.x + 2.0, _photo_rect.end.x - np.size.x - 2.0),
+				minf(p.y + 2.0, _photo_rect.end.y - np.size.y - 2.0)).floor()
+	if xs.size() >= 2 and (not controls_view or _view.ceremony_settled()):
+		xs.sort()
+		var gap := INF
+		for i in range(1, xs.size()):
+			gap = minf(gap, float(xs[i]) - float(xs[i - 1]))
+		var want := clampf(gap - TAG_GAP, TAG_MIN_W, TAG_MAX_W)
+		if absf(want - _tag_w) > 3.0:
+			_fit_photo_tags(gap)
 
 
 # --- 画面の暗さと飾り ---
@@ -939,16 +1010,9 @@ func _update_dim() -> void:
 	_mat.set_shader_parameter("hole", hole)
 
 
-## カードのまわりの飾り(いい称号は金色の星、笑える称号は青い縦線)と、記念写真のバッジの三角
+## カードのまわりの飾り(いい称号は金色の星、笑える称号は青い縦線)
 func _draw_fx() -> void:
 	if _photo:
-		for tip in _badge_tips:
-			var at: Vector2 = tip[0]
-			var head_y: float = tip[1]
-			var y2 := maxf(at.y + 16.0, head_y)
-			var tri := PackedVector2Array([at + Vector2(-14, -3), at + Vector2(14, -3), Vector2(at.x, y2)])
-			_fx.draw_colored_polygon(tri, tip[2])
-			_fx.draw_polyline(PackedVector2Array([tri[0], tri[2], tri[1]]), GameConfig.COLOR_INK, 3.0, true)
 		return
 	if _scene != "award" or not _card.visible:
 		return
@@ -1030,7 +1094,25 @@ var _foot_h := 0.0
 var _foot: Control
 var _foot_wait := 0.0
 const PHOTO_FOOT_DELAY := 2.0
-var _photo_top := 96.0
+## 記念写真: 写真の中(白いふちの内側)の場所・白いふち・写真の外・左上の日付の文字
+var _photo_rect := Rect2()
+var _photo_frame: Panel
+var _photo_bg: Array = []
+var _photo_date: Label
+## 写真の外のすき間・白いふちの太さ(下は少し太く)・写真の外の色・日付の文字の色と、その分あける高さ
+const PHOTO_MARGIN := 10.0
+const PHOTO_FRAME := 12.0
+const PHOTO_FRAME_BOTTOM := 18.0
+const PHOTO_DESK := Color("3A3346")
+const PHOTO_DATE_COLOR := Color("FFA53A")
+const PHOTO_DATE_ROOM := 30.0
+## 名札: となりの名札とのすき間・幅の範囲・称号の文字の大きさ(長いときは TAG_TITLE_MIN まで小さく)
+const TAG_GAP := 6.0
+const TAG_MIN_W := 72.0
+const TAG_MAX_W := 220.0
+const TAG_TITLE_FONT := 18
+const TAG_TITLE_MIN := 12
+const TAG_TITLE_ONE_LINE_MIN := 15
 var _stage_prev: Button
 var _stage_next: Button
 var _lobby_button: Button

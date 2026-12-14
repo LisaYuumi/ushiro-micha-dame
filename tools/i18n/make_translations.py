@@ -733,6 +733,8 @@ EN = {
     "金": "Fri",
     "土": "Sat",
     "%d月%d日(%s)": "%d/%d (%s)",
+    "%d月%d日": "%d/%d",
+    "%s ・ %s ・ %s": "%s · %s · %s",
     "日直 %s": "On duty: %s",
     "なかよく げんきに がんばろう": "Be kind, be happy, do your best",
     "きょうの めあて": "Today's goal",
