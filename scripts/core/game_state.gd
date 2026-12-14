@@ -2678,6 +2678,7 @@ func _finish(winner_id: int, loser_id: int, reason: String) -> void:
 			if is_night() and item_index() == Items.NIGHT_SKELETON:
 				_stat(loser_id, "skeleton_fail")
 		"missed":
+			scores[winner_id] += GameConfig.SCORE_ONI_UNNOTICED * score_mult()
 			_stat(loser_id, "missed")
 			# いたずらっ子に「見るな」に書き換えられた言葉のせいで見逃した: 送った人は「いたずらっ子の被害者」
 			for p in prank_log:
@@ -2689,6 +2690,8 @@ func _finish(winner_id: int, loser_id: int, reason: String) -> void:
 				_stat(loser_id, "blackout_missed")
 			if _drop_mona:
 				_stat(loser_id, "mona_missed")
+		"all_out":
+			scores[winner_id] += GameConfig.SCORE_ONI_ALL_OUT * score_mult()
 		"touched":
 			scores[winner_id] += GameConfig.SCORE_CHASER_TOUCHED * score_mult()
 			_stat(winner_id, "touched")

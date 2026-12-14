@@ -400,6 +400,24 @@ func _check_stamp_full() -> void:
 			and int(f.scores[loser_a.id]) - lose0 == GameConfig.SCORE_LOSE * GameConfig.FINAL_ROUND_MULT,
 			"最終ラウンド: 入る点数(プラスもマイナスも)が %d 倍" % GameConfig.FINAL_ROUND_MULT)
 	_check(HudPoints.text(2, 2).begins_with("+2"), "最終ラウンド: 点数の文字は「+2(2倍!)」")
+	# 鬼が勝つ形はどれも、鬼に点が入る(座れた・最後まで気づかれなかった・全員お手つき)
+	var g := GameState.new()
+	g.start_match(9)
+	g.phase = GameState.Phase.WALKING
+	var g_oni0 := int(g.scores.get(g.oni_id, 0))
+	var g_loser := g.get_actor_at_seat(0)
+	var g_lose0 := int(g.scores.get(g_loser.id, 0))
+	g._finish(g.oni_id, g_loser.id, "missed")
+	_check(int(g.scores[g.oni_id]) - g_oni0 == GameConfig.SCORE_ONI_UNNOTICED * g.score_mult()
+			and int(g.scores[g_loser.id]) - g_lose0 == GameConfig.SCORE_LOSE * g.score_mult(),
+			"鬼が最後まで気づかれなかった: 鬼に +%d、気づかなかった人は %d" % [GameConfig.SCORE_ONI_UNNOTICED, GameConfig.SCORE_LOSE])
+	var h := GameState.new()
+	h.start_match(9)
+	h.phase = GameState.Phase.WALKING
+	var h_oni0 := int(h.scores.get(h.oni_id, 0))
+	h._finish(h.oni_id, -1, "all_out")
+	_check(int(h.scores[h.oni_id]) - h_oni0 == GameConfig.SCORE_ONI_ALL_OUT * h.score_mult(),
+			"全員お手つき: 鬼に +%d" % GameConfig.SCORE_ONI_ALL_OUT)
 
 
 ## 鬼がうしろに来たときのドキドキ: 心臓の音・足音・画面のふち。離れたら戻る

@@ -231,6 +231,10 @@ const ROUNDS_PER_MATCH := 3
 const ROUNDS_CHOICES := [3, 5]
 ## 点数(企画書の仮の点数表)
 const SCORE_ONI_SAT := 3
+## 鬼が最後まで気づかれなかった(落とされた人が気づかないまま鬼が1周した)とき / 座っている人が全員お手つきで抜けたときの、鬼の点数
+## (前は鬼には点が入らず、手下の +2 だけだった。鬼が勝つ形はどれも同じ点にしておく)
+const SCORE_ONI_UNNOTICED := 3
+const SCORE_ONI_ALL_OUT := 3
 const SCORE_CHASER_TOUCHED := 3
 ## 負けた人(座られた・タッチされた・気づかなかった)
 const SCORE_LOSE := -3
