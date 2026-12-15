@@ -791,24 +791,28 @@ func _check_ending() -> void:
 	_main._on_solo()
 
 
-## 文字の大きさ: 使える高さの低いスマホでも、文字が一定より小さくならない。PC はそのまま。小・中・大
+## 文字の大きさ: 大きくするのは Android の Web で使える高さが低いときだけ(1.3倍まで)。iPhone・PC・Android の全画面の「中」は前と同じ。
+## 文字を大きくしても、3D のカメラは変えない・スタンプは HUD ほど大きくしない
 func _test_ui_scale() -> void:
-	# PC(1920×1080 の画面): そのまま。大は大きく、小は小さく
-	_check(is_equal_approx(UiScale.factor_for(Vector2(1920, 1080), 1), 1.0), "文字の大きさ: PC の「中」はそのまま")
-	_check(UiScale.factor_for(Vector2(1920, 1080), 2) > 1.1 and UiScale.factor_for(Vector2(1920, 1080), 0) < 0.9,
+	# PC・iPhone(大きくしない): 「中」は前と同じ。「大」は大きく、「小」は小さく
+	for css in [Vector2(1920, 1080), Vector2(844, 342), Vector2(844, 390)]:
+		_check(is_equal_approx(UiScale.factor_for(css, 1, false), 1.0), "文字の大きさ: PC・iPhone の「中」は前と同じ(%s)" % css)
+	_check(UiScale.factor_for(Vector2(1920, 1080), 2, false) > 1.1 and UiScale.factor_for(Vector2(1920, 1080), 0, false) < 0.9,
 			"文字の大きさ: 「大」は大きく、「小」は小さく")
-	# Android の横長(2400×1080・devicePixelRatio 2.625 → CSS 914×411)。アドレスバーありは 914×340
-	for css in [Vector2(914, 340), Vector2(914, 411), Vector2(844, 342)]:
-		for ts in 3:
-			var f: float = UiScale.factor_for(css, ts)
-			var base: float = minf(css.x / 1280.0, css.y / 720.0)
-			var px: float = base * f
-			var logical: Vector2 = css / px
-			_check(logical.y >= UiScale.MIN_LOGICAL_H - 1.0 and logical.x >= UiScale.MIN_LOGICAL_W - 1.0,
-					"文字の大きさ: 大きくしても、ゲームの画面がせまくなりすぎない(%s %d: %s)" % [css, ts, logical])
-			if ts == 1:
-				_check(px >= UiScale.MIN_CSS_SCALE - 0.01, "文字の大きさ: 低い画面でも、文字が小さくなりすぎない(%s: %.2f)" % [css, px])
-		_check(UiScale.factor_for(css, 2) > UiScale.factor_for(css, 1), "文字の大きさ: スマホでも「大」は「中」より大きい(%s)" % css)
+	# Android 2400×1080(devicePixelRatio 2.625 → CSS 914×411)の全画面は前と同じ。アドレスバーあり(914×340)は少し大きく
+	_check(is_equal_approx(UiScale.factor_for(Vector2(914, 411), 1, true), 1.0), "文字の大きさ: Android の全画面(高さが足りる)は前と同じ")
+	var bar := UiScale.factor_for(Vector2(914, 340), 1, true)
+	_check(bar > 1.1 and bar <= UiScale.MAX_FACTOR, "文字の大きさ: Android でアドレスバーがあって低いときは大きく(%.2f)" % bar)
+	# 上限: どんなに低くても・「大」でも 1.3倍まで
+	for ts in 3:
+		_check(UiScale.factor_for(Vector2(700, 240), ts, true) <= UiScale.MAX_FACTOR + 0.001, "文字の大きさ: 大きくするのは %.1f 倍まで" % UiScale.MAX_FACTOR)
+	# スタンプは HUD ほど大きくしない(画面を大きくしても、画面の上のスタンプは少しだけ大きい)
+	var keep := UiScale._factor
+	UiScale._factor = 1.3
+	var st := UiScale.stamp_scale() * 1.3
+	_check(st > 1.0 and st < 1.15, "文字の大きさ: スタンプは HUD ほど大きくしない(%.2f 倍)" % st)
+	_check(is_equal_approx(UiScale.base_px(100.0), 130.0), "文字の大きさ: カメラは前の大きさの画面の px で決める")
+	UiScale._factor = keep
 
 
 ## 記念写真の名札に出る称号は、全部、称号発表でカードを出して紹介したもの(紹介した称号は、全部、名札に出る)

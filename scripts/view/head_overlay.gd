@@ -278,7 +278,8 @@ func set_vote_evidence(on: bool, ev: Dictionary = {}, item_top: Vector3 = Vector
 			var b := PanelContainer.new()
 			b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			b.add_theme_stylebox_override("panel", _bubble_style(kind_color(str(line["kind"]))))
-			b.add_child(UiStyle.label(str(line["text"]), EVIDENCE_FONT, Color.WHITE))
+			# (文字を大きくした画面でも、スタンプは HUD ほど大きくしない: UiScale.stamp_scale)
+			b.add_child(UiStyle.label(str(line["text"]), int(round(EVIDENCE_FONT * UiScale.stamp_scale())), Color.WHITE))
 			b.visible = false
 			add_child(b)
 			list.append(b)
@@ -546,9 +547,11 @@ func update(state: GameState, cam: Camera3D) -> void:
 					/ (GameConfig.STAMP_FAR_FAR - GameConfig.STAMP_FAR_NEAR), 0.0, 1.0)
 		var far_sc := lerpf(1.0, GameConfig.STAMP_FAR_SCALE, far_k)
 		# (プレイ中: 新しいものがいちばん上で、古いものほど少し小さく・少し薄く)
+		# (文字を大きくした画面(UiScale)でも、スタンプは HUD ほど大きくしない。投票の証拠は文字の大きさで合わせてある)
+		var ss := UiScale.stamp_scale()
 		for i in nodes.size():
 			var age := 0 if _vote_on else nodes.size() - 1 - i
-			var sc: float = 1.0 if _vote_on else [1.0, 0.86, 0.76][mini(age, 2)] * far_sc
+			var sc: float = 1.0 if _vote_on else [1.0, 0.86, 0.76][mini(age, 2)] * far_sc * ss
 			var c0 := n_ctrl(nodes[i])
 			var bs := c0.get_combined_minimum_size()
 			c0.size = bs
@@ -577,7 +580,7 @@ func update(state: GameState, cam: Camera3D) -> void:
 	var blocks := {}
 	if follow:
 		for e in entries:
-			blocks[e["id"]] = BubbleLayout.attach_above(e["head"], e["size"])
+			blocks[e["id"]] = BubbleLayout.attach_above(e["head"], e["size"], area)
 	else:
 		blocks = BubbleLayout.stack_above(entries, area, lift_obs, locks)
 	_stamp_layout.clear()

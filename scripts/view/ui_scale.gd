@@ -3,26 +3,36 @@ extends RefCounted
 ## 画面の文字・ボタンの大きさと、全画面(Web)。
 ## - ふだんは 1280×720 の画面を、ブラウザの高さに合わせて引きのばす(project.godot の stretch canvas_items / expand)。
 ##   Android のブラウザはアドレスバーや下のボタンの帯で使える高さが低く、そのぶん文字が小さくなる。
-##   そこで、画面の実際の大きさ(CSS の px。devicePixelRatio をのぞいた大きさ)を見て、
-##   文字が MIN_CSS_SCALE より小さくならないように、ゲームの画面全体を大きくする(Window.content_scale_factor)。
-##   大きくすると、ゲームの画面(論理の大きさ)はそのぶん狭くなる。狭くなりすぎないよう MIN_LOGICAL_H / MIN_LOGICAL_W まで
-## - ⚙の「文字の大きさ: 小・中・大」(Profile.text_size)を、その上にかける(HUD・スタンプ・名札・ボタン・説明文、2D の文字は全部)
-## - 全画面: Android の Web では、最初のタップで全画面にする(Fullscreen API。Profile.fullscreen_auto)。
-##   全画面にできない端末(iPhone の Safari など)では何もしない。⚙で「全画面にする/やめる」
+## - Android の Web では、まず最初のタップで全画面にする(Fullscreen API。Profile.fullscreen_auto)。全画面になれば高さが足りて、
+##   大きくしなくてすむことが多い。最初のタップまでは大きくしない(全画面にしてから決める)。
+## - それでも使える高さが低いとき(Android だけ。全画面にしなかった・できなかったとき)だけ、画面の実際の大きさ
+##   (CSS の px。devicePixelRatio をのぞいた大きさ)を見て、文字が MIN_CSS_SCALE より小さくならないように、
+##   2D の画面全体を大きくする(Window.content_scale_factor)。大きくするのは MAX_FACTOR(1.3倍)まで。
+##   iPhone・PC など、今までちょうどよかった画面では大きくしない(前と同じ)。
+## - ⚙の「文字の大きさ: 小・中・大」(Profile.text_size)を、その上にかける(「中」は前と同じ。上限は同じ MAX_FACTOR)。
+## - 3D のカメラ(キャラの見える大きさ・角度)は、文字の大きさで変えない: カメラを決めるときに使う「UI の場所(px)」は
+##   base_px で前の大きさの画面に直してから使う。スタンプ(頭の上の吹き出し)は HUD ほど大きくしない(stamp_scale)。
 
 ## 基準の画面(project.godot の viewport)
 const BASE := Vector2(1280, 720)
-## ゲームの画面の 1 が、CSS の px でいくつより小さくならないようにするか(28 の文字 → 約 17px)
-const MIN_CSS_SCALE := 0.6
-## 大きくしても、ゲームの画面(論理の大きさ)はこれより狭くしない
-const MIN_LOGICAL_H := 500.0
-const MIN_LOGICAL_W := 960.0
+## ゲームの画面の 1 が、CSS の px でいくつより小さくならないようにするか(Android だけ。28 の文字 → 約 15px。
+## 2400×1080 の Android の全画面(CSS の高さ 411)では大きくしない。アドレスバーがあって 340 なら 1.16 倍)
+const MIN_CSS_SCALE := 0.55
+## 大きくするのは、前の大きさの何倍まで(文字の大きさの「大」もふくめて)
+const MAX_FACTOR := 1.3
+const MIN_FACTOR := 0.85
+## スタンプ(頭の上の吹き出し)は、画面を大きくした分のこれだけ大きくする(0 = 前と同じ大きさ、1 = HUD と同じだけ)
+const STAMP_GROWTH := 0.35
 ## 文字の大きさ: 小・中・大(Profile.text_size 0〜2)
 const TEXT_SIZES := [0.88, 1.0, 1.15]
 const TEXT_SIZE_NAMES := ["小", "中", "大"]
 
 ## テスト・スクショ用: ブラウザの画面の大きさ(CSS の px)を決めうちする(0 なら本物)
 static var css_override := Vector2.ZERO
+## テスト・スクショ用: Android かどうかを決めうちする(-1 = 本物、0 = ちがう、1 = Android)
+static var android_override := -1
+## 最初のタップ(Android ではここで全画面にする)があったか。テストでは true にしておく
+static var tapped := false
 static var _root: Window
 static var _factor := 1.0
 
@@ -47,7 +57,7 @@ static func factor() -> float:
 static func apply() -> void:
 	if _root == null or not is_instance_valid(_root):
 		return
-	var f := factor_for(css_size(), Profile.text_size)
+	var f := factor_for(css_size(), Profile.text_size, is_android() and (tapped or not auto_fullscreen_wanted()))
 	if absf(f - _root.content_scale_factor) > 0.004:
 		_root.content_scale_factor = f
 	_factor = f
@@ -66,17 +76,43 @@ static func css_size() -> Vector2:
 	return sz / maxf(DisplayServer.screen_get_scale(), 1.0)
 
 
-## CSS の px の画面の大きさと、文字の大きさの設定から、content_scale_factor を決める
-static func factor_for(css: Vector2, text_size: int) -> float:
-	if css.x <= 0.0 or css.y <= 0.0:
-		return 1.0
-	# 引きのばしたときの、ゲームの画面の 1 が CSS の px でいくつか
-	var base := minf(css.x / BASE.x, css.y / BASE.y)
-	var f := maxf(1.0, MIN_CSS_SCALE / base) * float(TEXT_SIZES[clampi(text_size, 0, TEXT_SIZES.size() - 1)])
-	# 大きくすると、ゲームの画面は css / (base × f) になる。狭くなりすぎないように
-	var f_max := minf(css.y / (base * MIN_LOGICAL_H), css.x / (base * MIN_LOGICAL_W))
-	f = minf(f, maxf(f_max, 1.0))
-	return snappedf(clampf(f, 0.8, 2.0), 0.01)
+## CSS の px の画面の大きさと、文字の大きさの設定から、content_scale_factor を決める。
+## low_boost: 使える高さが低いときに大きくするか(Android の Web で、最初のタップのあと)
+static func factor_for(css: Vector2, text_size: int, low_boost: bool) -> float:
+	var f := float(TEXT_SIZES[clampi(text_size, 0, TEXT_SIZES.size() - 1)])
+	if low_boost and css.x > 0.0 and css.y > 0.0:
+		# 引きのばしたときの、ゲームの画面の 1 が CSS の px でいくつか
+		var base := minf(css.x / BASE.x, css.y / BASE.y)
+		f *= maxf(1.0, MIN_CSS_SCALE / base)
+	return snappedf(clampf(f, MIN_FACTOR, MAX_FACTOR), 0.01)
+
+
+## Android の Web か
+static func is_android() -> bool:
+	if android_override >= 0:
+		return android_override == 1
+	return OS.has_feature("web_android")
+
+
+## 最初のタップ(main の _input から)。Android では全画面にしたあと(画面の大きさが変わったあと)に大きさを決める
+static func note_tap() -> void:
+	if tapped:
+		return
+	tapped = true
+	if _root and is_instance_valid(_root):
+		# (全画面への切りかえは少しあとで画面の大きさが変わる。その時にも決め直す)
+		_root.get_tree().create_timer(0.6).timeout.connect(apply)
+
+
+## 2D の大きさ(px)を、前の大きさ(content_scale_factor = 1)の画面の px に直す。3D のカメラを決めるときに使う
+## (文字を大きくしても、カメラは変えない)
+static func base_px(px: float) -> float:
+	return px * _factor
+
+
+## スタンプ(頭の上の吹き出し)にかける大きさ(画面全体を f 倍にしたとき、スタンプは 1 + (f-1)×STAMP_GROWTH 倍だけにする)
+static func stamp_scale() -> float:
+	return (1.0 + (_factor - 1.0) * STAMP_GROWTH) / maxf(_factor, 0.01)
 
 
 ## 文字の大きさを変える(端末に覚えておく)

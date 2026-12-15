@@ -217,7 +217,7 @@ func _chip(rec: Dictionary, kind: String) -> Dictionary:
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.add_theme_stylebox_override("panel", st)
 	var l := UiStyle.label("%s:%s" % [HeadOverlay.stamp_who(_state, rec, false, false), HeadOverlay.stamp_text(_state, sender, kind)],
-			GameConfig.PRANK_REVEAL_CHIP_FONT, Color.WHITE)
+			int(round(GameConfig.PRANK_REVEAL_CHIP_FONT * UiScale.stamp_scale())), Color.WHITE)
 	l.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
 	p.add_child(l)
 	add_child(p)

@@ -4,6 +4,7 @@ extends SceneTree
 ## 確かめること:
 ##  - 鬼の画面でも、座っている人が持っているスタンプは全部(1人3枚まで)出る
 ##  - スタンプは頭にくっついて動くだけ: 頭の点からのずれ(横はまん中、縦は STAMP_HEAD_GAP)が、カメラが動いても変わらない
+##    (画面の左右のはしで切れるときだけ、横に寄せて画面の中に入れる)
 ##    (積み直し・持ち上げ・画面の上の帯への押しこみをしない)。1人分の3枚の並びも変わらない
 ##  - 近い人のスタンプが手前(z_index が大きい)
 ##  - 鬼の頭の上には出ない
@@ -108,10 +109,15 @@ func _check(s: GameState) -> void:
 		var r: Rect2 = e["rect"]
 		var head: Vector2 = e["head"]
 		_ok("follow", bool(e.get("follow", false)), "鬼の画面は、頭にくっついて動く置き方")
-		var dx := r.get_center().x - head.x
+		# (画面の左右のはしで切れるときだけ、横に寄せてよい: そのときは、はしにくっついている)
+		var area: Rect2 = e["area"]
+		var want_x := clampf(head.x - r.size.x * 0.5, area.position.x, maxf(area.position.x, area.end.x - r.size.x))
+		var dx := r.position.x - want_x
 		var dy := head.y - r.end.y - GameConfig.STAMP_HEAD_GAP
 		_ok("attach", absf(dx) < 0.6 and absf(dy) < 0.6,
-				"スタンプは頭の真上に、決まったずれで出る(ずれ %.1f, %.1f)" % [dx, dy])
+				"スタンプは頭の真上に、決まったずれで出る(はしで切れるときだけ横に寄せる)(ずれ %.1f, %.1f)" % [dx, dy])
+		_ok("inside", r.position.x >= area.position.x - 0.6 and r.end.x <= area.end.x + 0.6 or r.size.x > area.size.x,
+				"スタンプは画面の左右のはしで切れない")
 		checked += 1
 		# 1人分の並び(かたまりの左上から1枚ずつのずれ)が変わらない
 		var bubbles: Array = ov._tags[id]["bubbles"]

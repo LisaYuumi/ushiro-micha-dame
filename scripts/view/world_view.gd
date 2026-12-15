@@ -3308,6 +3308,8 @@ func _fit_result_camera(state: GameState) -> Transform3D:
 	var vp := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280, 720)
 	var aspect := vp.x / maxf(vp.y, 1.0)
 	var tan_v := tan(deg_to_rad(55.0) / 2.0)
+	# (文字の大きさを変えても、カメラは変えない: 前の大きさの画面で決める)
+	vp = _cam_vp(vp)
 	var y_top := 1.0 - 2.0 * VOTE_CAM_TOP_PX / vp.y
 	var x_lim := 1.0 - 2.0 * VOTE_CAM_SIDE_PX / vp.x
 	var dir := (base * cos(RESULT_CAM_PITCH) + Vector3.UP * sin(RESULT_CAM_PITCH)).normalized()
@@ -3580,6 +3582,8 @@ func _fit_vote_camera(state: GameState) -> Transform3D:
 	var vp := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280, 720)
 	var aspect := vp.x / maxf(vp.y, 1.0)
 	var tan_v := tan(deg_to_rad(55.0) / 2.0)
+	# (文字の大きさを変えても、カメラは変えない: 前の大きさの画面で決める)
+	vp = _cam_vp(vp)
 	var y_top := 1.0 - 2.0 * VOTE_CAM_TOP_PX / vp.y
 	var x_lim := 1.0 - 2.0 * VOTE_CAM_SIDE_PX / vp.x
 	var fallback := Transform3D.IDENTITY.translated(base * (GameConfig.RING_RADIUS + 3.9) + Vector3(0, 4.2, 0)) \
@@ -4382,6 +4386,12 @@ func ceremony_settled() -> bool:
 	return true
 
 
+## カメラを決めるときの画面の大きさ: 前の大きさ(文字の大きさ「中」・大きくしていない)の画面の px。
+## 2D の画面を大きくしても(UiScale)、UI の場所(px の決まった値)から決めるカメラが引かないように
+func _cam_vp(vp: Vector2) -> Vector2:
+	return vp * UiScale.factor()
+
+
 ## 記念写真: となりの人との間隔が、画面で何ピクセルになるか(カメラが並び終わった位置で。名札の幅を決めるのに使う)
 func photo_slot_px() -> float:
 	var vp := get_viewport().get_visible_rect().size
@@ -4396,8 +4406,10 @@ func _photo_frame() -> void:
 	var aspect := vp.x / maxf(vp.y, 1.0)
 	var vfov := deg_to_rad(42.0)
 	var hfov := 2.0 * atan(tan(vfov / 2.0) * aspect)
-	var top_f := PHOTO_TOP_FRAC if _photo_top_px < 0.0 else _photo_top_px / maxf(vp.y, 1.0)
-	var foot_f := PHOTO_FOOT_FRAC if _photo_foot_px < 0.0 else _photo_foot_px / maxf(vp.y, 1.0)
+	# (写真の上・下の UI の高さは、前の大きさの画面の px に直して使う: 文字の大きさを変えても、カメラは変えない)
+	var vb := _cam_vp(vp)
+	var top_f := PHOTO_TOP_FRAC if _photo_top_px < 0.0 else _photo_top_px / maxf(vb.y, 1.0)
+	var foot_f := PHOTO_FOOT_FRAC if _photo_foot_px < 0.0 else _photo_foot_px / maxf(vb.y, 1.0)
 	var free := maxf(1.0 - top_f - foot_f, 0.3)
 	var width := (_photo_span.y - _photo_span.x) + 1.4
 	_cer_dist = clampf(maxf(width / 2.0 / tan(hfov / 2.0) / PHOTO_INNER_W, PHOTO_SUBJECT_H / free / (2.0 * tan(vfov / 2.0))), 3.4, PHOTO_MAX_DIST)

@@ -1166,6 +1166,9 @@ func _on_missed_scene_done() -> void:
 
 ## 見逃しの演出中は、画面のどこをタップしてもとばせる
 func _input(event: InputEvent) -> void:
+	# 最初のタップ: Android ではここで全画面になる(UiScale)。そのあとで文字の大きさを決める
+	if not UiScale.tapped and ((event is InputEventScreenTouch and event.pressed) or (event is InputEventMouseButton and event.pressed)):
+		UiScale.note_tap()
 	_check_ui_hold(event)
 	if not view.is_missed_scene_playing():
 		return

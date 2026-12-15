@@ -65,10 +65,14 @@ static func stack_above(stacks: Array, area: Rect2, lift_obstacles: Array[Rect2]
 
 ## カメラが動く画面(鬼の画面・追いかけっこなど)のスタンプ: 頭にくっついて動くだけ。
 ## 頭の点からのずれは決まった値(STAMP_HEAD_GAP)で、カメラが動いても変えない。重なっても、ずらしたり並べ直したりしない。
-## 画面のはし・上の帯にも押しこめない(はみ出したら、はみ出したまま。帯の中に入った分は呼ぶ側が薄くする)。
+## 上の帯には押しこめない(帯の中に入った分は呼ぶ側が薄くする)。画面の左右のはしで切れるときだけ、横に寄せる(area の中へ。
+## 変えてはいけないルールのとおり、横に動くのは、はしで切れるときだけ)。
 ## stack_above で毎フレーム積み直すと、カメラが動く間ずっと持ち上がったり下がったりしてガタガタ動いて見えた
-static func attach_above(head: Vector2, size: Vector2) -> Rect2:
-	return Rect2(Vector2(head.x - size.x * 0.5, head.y - GameConfig.STAMP_HEAD_GAP - size.y), size)
+static func attach_above(head: Vector2, size: Vector2, area: Rect2 = Rect2()) -> Rect2:
+	var r := Rect2(Vector2(head.x - size.x * 0.5, head.y - GameConfig.STAMP_HEAD_GAP - size.y), size)
+	if area.size.x > 0.0:
+		r.position.x = clampf(r.position.x, area.position.x, maxf(area.position.x, area.end.x - size.x))
+	return r
 
 
 ## 持ち上げる前の場所: 頭の真上(横は画面のはしで切れないときだけ寄せる)
