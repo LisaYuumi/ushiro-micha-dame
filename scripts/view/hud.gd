@@ -330,11 +330,11 @@ func show_result_card(title: String, sub: String, notes: Array, color: Color, ro
 		_next_button = nb
 	# 画面のまん中に、ポンと出る
 	UiStyle.center(_result_card)
-	_result_card.pivot_offset = _result_card.size / 2.0
-	_result_card.scale = Vector2(0.6, 0.6)
+	var rk := UiStyle.fit_k(_result_card)
+	_result_card.scale = Vector2(0.6, 0.6) * rk
 	var tw := create_tween()
-	tw.tween_property(_result_card, "scale", Vector2(1.06, 1.06), 0.14)
-	tw.tween_property(_result_card, "scale", Vector2.ONE, 0.1)
+	tw.tween_property(_result_card, "scale", Vector2(1.06, 1.06) * rk, 0.14)
+	tw.tween_property(_result_card, "scale", Vector2.ONE * rk, 0.1)
 
 
 ## 役のお知らせカード: 色のふちの白いカードに、大きい見出し・小さい札・ひとこと。seconds 秒で消える
@@ -387,11 +387,11 @@ func _show_popup_card(title: String, tags: Array, color: Color, hint: String, se
 	_popup.position.y -= 60.0
 	# ポンと出て、しばらくしたら小さくなって消える
 	var card := _popup
-	card.pivot_offset = card.size / 2.0
-	card.scale = Vector2(0.5, 0.5)
+	var pk := UiStyle.fit_k(card)
+	card.scale = Vector2(0.5, 0.5) * pk
 	var tw := create_tween()
-	tw.tween_property(card, "scale", Vector2(1.08, 1.08), 0.15)
-	tw.tween_property(card, "scale", Vector2.ONE, 0.1)
+	tw.tween_property(card, "scale", Vector2(1.08, 1.08) * pk, 0.15)
+	tw.tween_property(card, "scale", Vector2.ONE * pk, 0.1)
 	tw.tween_interval(seconds)
 	tw.tween_property(card, "scale", Vector2(0.0, 0.0), 0.18)
 	tw.tween_callback(func() -> void:
@@ -558,9 +558,7 @@ func confetti() -> void:
 ## 結果カードの大きさが変わったら、まん中に置き直す
 func _recenter_result() -> void:
 	if _result_card:
-		var keep := _result_card.scale
 		UiStyle.center(_result_card)
-		_result_card.scale = keep
 
 
 ## 結果カードの「次へ」: キーボードの R と同じ操作を送る

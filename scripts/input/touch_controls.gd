@@ -36,6 +36,11 @@ var _volume_sliders: VolumePanel
 var _personality_button: Button
 ## 画面のゆれ(お手つきのとき)のオン・オフ
 var _shake_button: Button
+var _text_size_button: Button
+var _fullscreen_button: Button
+var _menu_grid: GridContainer
+## メニューを3列にする画面の高さ(これより低いとき)
+const MENU_THREE_COLUMNS_H := 680.0
 var _language_button: Button
 var _stick: VirtualStick
 ## 鬼の「落とす」ボタンと、その名前(「〇〇の/うしろに落とす」)
@@ -352,6 +357,7 @@ func _build_menu() -> void:
 	col.add_child(title)
 	# (ボタンが多いので2列に並べる。1列だと画面の高さに入らず、上下がはみ出していた)
 	var grid := GridContainer.new()
+	_menu_grid = grid
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 10)
@@ -364,6 +370,15 @@ func _build_menu() -> void:
 	_shake_button = _menu_button(grid, "", _toggle_shake)
 	_language_button = _menu_button(grid, "", _menu_action.bind("toggle_language"))
 	_menu_button(grid, "🔊 音の大きさ", _show_volume)
+	# 文字の大きさ(押すたびに 小 → 中 → 大)と、全画面(全画面にできる端末だけ)
+	_text_size_button = _menu_button(grid, "", func() -> void:
+		UiScale.set_text_size((Profile.text_size + 1) % UiScale.TEXT_SIZES.size())
+		_update_menu_texts()
+		_recenter_menu.call_deferred())
+	if UiScale.can_fullscreen():
+		_fullscreen_button = _menu_button(grid, "", func() -> void:
+			UiScale.set_fullscreen(not UiScale.is_fullscreen())
+			_update_menu_texts.call_deferred())
 	_menu_button(grid, "あそびかた", _show_help)
 	_menu_button(grid, "チュートリアル(遊び方の練習)", _menu_action.bind("tutorial"))
 	if GameConfig.SHOW_PHOTO_MODE:
@@ -443,6 +458,9 @@ func _update_menu_texts() -> void:
 	_language_button.text = "🌐 " + str(Locale.NAMES.get(Locale.current(), Locale.current()))
 	_personality_button.text = tr("ボットの性格を表示: %s") % (tr("オン") if Profile.show_personality else tr("オフ"))
 	_shake_button.text = tr("画面のゆれ: %s") % (tr("オン") if Profile.screen_shake else tr("オフ"))
+	_text_size_button.text = UiScale.text_size_label()
+	if _fullscreen_button:
+		_fullscreen_button.text = UiScale.fullscreen_label()
 	UiStyle.refit_all()
 
 
@@ -525,7 +543,17 @@ func toggle_menu() -> void:
 	else:
 		_update_menu_texts()
 		_menu.visible = true
+		# 画面が低いとき(文字を大きくしたスマホなど)は3列にする(それでも入らなければ、center が小さくする)
+		var vp := get_viewport().get_visible_rect().size
+		_menu_grid.columns = 3 if vp.y < MENU_THREE_COLUMNS_H and vp.x >= 1100.0 else 2
 		UiStyle.center(_menu)
+
+
+## 文字の大きさを変えたあと: 画面の大きさが変わるので、メニューを置き直す
+func _recenter_menu() -> void:
+	if _menu.visible:
+		_menu.visible = false
+		toggle_menu()
 
 
 func close_menu() -> void:

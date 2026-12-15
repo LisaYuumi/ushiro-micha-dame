@@ -53,6 +53,8 @@ var _jingle_hold := 0.0
 
 func _ready() -> void:
 	InputSetup.register()
+	# 文字・ボタンの大きさ(端末の画面の実際の大きさと、⚙の文字の大きさで決める)と、Android の全画面
+	UiScale.setup(get_tree().root)
 	# (randf() などのランダムも、毎回ちがう元から。Web 版で同じ並びにならないように)
 	seed(GameState.fresh_seed())
 	# GPU を使えていないブラウザでは、軽い動きにする(1秒30コマまで。CPU を休ませて、熱で遅くなるのを防ぐ)

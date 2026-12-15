@@ -56,6 +56,10 @@ static var rounds := GameConfig.ROUNDS_PER_MATCH
 static var oni_first := false
 ## みんなで遊ぶ: 「鬼やりたい!🙋」を押しているか(部屋の間だけ。保存しない。ホストに送る)
 static var oni_want := false
+## 文字の大きさ: 0 = 小・1 = 中・2 = 大(UiScale.TEXT_SIZES)
+static var text_size := 1
+## Android の Web で、最初のタップで全画面にするか(⚙で「全画面をやめる」を押したら false)
+static var fullscreen_auto := true
 static var _loaded := false
 
 
@@ -114,6 +118,8 @@ static func load_saved() -> void:
 	chase_runs = maxi(int(cfg.get_value("profile", "chase_runs", 0)), 0)
 	rounds = clean_rounds(int(cfg.get_value("profile", "rounds", GameConfig.ROUNDS_PER_MATCH)))
 	oni_first = bool(cfg.get_value("profile", "oni_first", false))
+	text_size = clampi(int(cfg.get_value("profile", "text_size", 1)), 0, 2)
+	fullscreen_auto = bool(cfg.get_value("profile", "fullscreen_auto", true))
 
 
 ## ボットの名前を、正しい形(9人分の文字。空は使わない)に直す
@@ -156,6 +162,8 @@ static func save() -> void:
 	cfg.set_value("profile", "chase_runs", chase_runs)
 	cfg.set_value("profile", "rounds", rounds)
 	cfg.set_value("profile", "oni_first", oni_first)
+	cfg.set_value("profile", "text_size", text_size)
+	cfg.set_value("profile", "fullscreen_auto", fullscreen_auto)
 	cfg.save(PATH)
 
 

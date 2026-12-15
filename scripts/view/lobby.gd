@@ -97,6 +97,13 @@ var _test_mirage_row: Control
 var _tutorial_bubble: Control
 
 const TOP_H := 92.0
+## 入口のロゴとボタンの列(画面が低いときは並べ方を変える)
+var _logo: TextureRect
+var _entrance_col: VBoxContainer
+## 画面ごとの、上の帯の下の入れ物(入りきる高さを測る)
+var _bodies := {}
+## ロゴの大きさ(絵の比)
+const LOGO_SIZE := Vector2(660, 274)
 
 
 func _ready() -> void:
@@ -138,6 +145,9 @@ func _ready() -> void:
 	add_child(_status)
 
 	show_menu()
+	# 画面が低いとき(文字を大きくしたスマホなど)に、入りきるように並べ直す
+	get_viewport().size_changed.connect(_fit_screens_soon)
+	_fit_screens_soon()
 	# 見本のキャラは、ここで1回だけ作っておく(開くたびに作ると重くて音が止まるので)
 	_acc_preview.prepare(Profile.color, Profile.accessories)
 	_acc_preview.warm_up()
@@ -185,6 +195,79 @@ func _show(screen_name: String) -> void:
 			_update_acc()
 	_update_preview_active()
 	set_status("")
+	_fit_screens_soon()
+
+
+var _fit_queued := false
+
+
+func _fit_screens_soon() -> void:
+	if _fit_queued:
+		return
+	_fit_queued = true
+	(func() -> void:
+		_fit_queued = false
+		_fit_screens()).call_deferred()
+
+
+## 画面が低いとき: 入口はロゴとボタンを横に並べ(横もせまいときはロゴを小さく)、
+## ほかの画面は、入りきらない分だけ画面ごと小さくする(ふだんの 720 の高さがあれば、そのまま)
+func _fit_screens() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	if vp.x <= 0.0 or vp.y <= 0.0:
+		return
+	_layout_entrance(vp)
+	for k in _screens:
+		var sc: Control = _screens[k]
+		var need := 0.0
+		if k == "entrance":
+			need = _entrance_need()
+		elif _bodies.has(k):
+			var b: Control = _bodies[k]
+			need = TOP_H + 8.0 + b.get_combined_minimum_size().y + 18.0
+		var f := clampf(vp.y / need, 0.6, 1.0) if need > 0.0 else 1.0
+		sc.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		sc.position = Vector2.ZERO
+		sc.scale = Vector2(f, f)
+		sc.size = vp / f
+
+
+func _entrance_need() -> float:
+	if _entrance_col == null:
+		return 0.0
+	return _entrance_col.position.y + _entrance_col.get_combined_minimum_size().y + 44.0
+
+
+## 入口: 高さが足りれば、ロゴの下にボタン(ふだん)。低くて横が広ければ、左にロゴ・右にボタン。
+## 低くて横もせまければ、ロゴを小さくして上下に
+func _layout_entrance(vp: Vector2) -> void:
+	if _logo == null:
+		return
+	var col_size := _entrance_col.get_combined_minimum_size()
+	var col_w := maxf(540.0, col_size.x)
+	var col_h := col_size.y
+	var bottom_room := 44.0
+	for c in [_logo, _entrance_col]:
+		(c as Control).set_anchors_preset(Control.PRESET_TOP_LEFT)
+	if vp.y >= 22.0 + LOGO_SIZE.y + 16.0 + col_h + bottom_room:
+		_logo.size = LOGO_SIZE
+		_logo.position = Vector2((vp.x - LOGO_SIZE.x) / 2.0, 22.0)
+		_entrance_col.size = Vector2(col_w, col_h)
+		_entrance_col.position = Vector2((vp.x - col_w) / 2.0, 22.0 + LOGO_SIZE.y + 16.0)
+	elif vp.x >= col_w * 2.0 + UiStyle.SAFE * 2.0:
+		var half := vp.x / 2.0
+		var lw := minf(LOGO_SIZE.x, half - UiStyle.SAFE - 20.0)
+		var lh := minf(lw * LOGO_SIZE.y / LOGO_SIZE.x, vp.y - 60.0)
+		_logo.size = Vector2(lw, lh)
+		_logo.position = Vector2(UiStyle.SAFE + (half - UiStyle.SAFE - lw) / 2.0, (vp.y - bottom_room - lh) / 2.0)
+		_entrance_col.size = Vector2(col_w, col_h)
+		_entrance_col.position = Vector2(half + (half - col_w) / 2.0, maxf(100.0, (vp.y - bottom_room - col_h) / 2.0))
+	else:
+		var lh := clampf(vp.y - col_h - bottom_room - 22.0 - 12.0, 110.0, LOGO_SIZE.y)
+		_logo.size = Vector2(lh * LOGO_SIZE.x / LOGO_SIZE.y, lh)
+		_logo.position = Vector2((vp.x - _logo.size.x) / 2.0, 16.0)
+		_entrance_col.size = Vector2(col_w, col_h)
+		_entrance_col.position = Vector2((vp.x - col_w) / 2.0, 16.0 + lh + 12.0)
 
 
 func _move_preview(holder: Control, spin: bool) -> void:
@@ -230,6 +313,9 @@ func _body(parent: Control) -> MarginContainer:
 	m.offset_bottom = -18
 	m.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(m)
+	for k in _screens:
+		if _screens[k] == parent:
+			_bodies[k] = m
 	return m
 
 
@@ -250,6 +336,7 @@ func _build_entrance() -> void:
 	logo.offset_top = 22
 	logo.offset_bottom = 296
 	s.add_child(logo)
+	_logo = logo
 	# ボタンは3つだけ
 	var col := VBoxContainer.new()
 	col.alignment = BoxContainer.ALIGNMENT_BEGIN
@@ -261,6 +348,7 @@ func _build_entrance() -> void:
 	col.offset_top = 312
 	col.offset_bottom = 660
 	s.add_child(col)
+	_entrance_col = col
 	var multi := _button("みんなで遊ぶ", func() -> void: _open_setup("multi"), Vector2(540, 112), true)
 	UiStyle.button(multi, true, 42)
 	UiStyle.fit(multi, 42, 500.0)
@@ -866,6 +954,32 @@ func _build_settings() -> void:
 	_update_language_button()
 	_volume_panel = VolumePanel.new()
 	col.add_child(_volume_panel)
+	# 文字の大きさ: 小・中・大(端末に覚えておく。ゲーム中の⚙メニューからも変えられる)
+	var trow := HBoxContainer.new()
+	trow.add_theme_constant_override("separation", 10)
+	trow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(trow)
+	var tl := _label("文字の大きさ:", 26)
+	tl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	tl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	trow.add_child(tl)
+	_text_size_buttons.clear()
+	for i in UiScale.TEXT_SIZES.size():
+		var k := i
+		var b := _button(UiScale.TEXT_SIZE_NAMES[i], func() -> void:
+			UiScale.set_text_size(k)
+			_update_text_size_buttons(), Vector2(0, 60))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		trow.add_child(b)
+		_text_size_buttons.append(b)
+	_update_text_size_buttons()
+	# 全画面(全画面にできる端末だけ。iPhone の Safari などでは出さない)
+	if UiScale.can_fullscreen():
+		_fullscreen_button = _button("", func() -> void:
+			UiScale.set_fullscreen(not UiScale.is_fullscreen()), Vector2(0, 60))
+		col.add_child(_fullscreen_button)
+		get_viewport().size_changed.connect(_update_fullscreen_button)
+		_update_fullscreen_button()
 	# どのバージョンか(古いページが残っていないか確かめる用)
 	# (テストメニューがオンなら、ここを続けて TEST_MENU_TAPS 回タップするとテストメニューが開く)
 	var ver := Button.new()
@@ -882,6 +996,21 @@ func _build_settings() -> void:
 	ver.pressed.connect(_on_version_tap)
 	_buttons.append(ver)
 	col.add_child(ver)
+
+
+var _text_size_buttons: Array[Button] = []
+var _fullscreen_button: Button
+
+
+## 選んでいる文字の大きさを、オレンジに
+func _update_text_size_buttons() -> void:
+	for i in _text_size_buttons.size():
+		UiStyle.button(_text_size_buttons[i], i == Profile.text_size, 26)
+
+
+func _update_fullscreen_button() -> void:
+	if _fullscreen_button:
+		_fullscreen_button.text = UiScale.fullscreen_label()
 
 
 # --- ラウンド数・最初の鬼 ---

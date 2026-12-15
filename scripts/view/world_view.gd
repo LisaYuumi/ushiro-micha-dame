@@ -4147,6 +4147,8 @@ const PHOTO_INNER_W := 0.94
 var _photo_sp := 0.9
 ## 記念写真の1位の台に乗る人数(同点なら2人以上。台はその分広い)
 var _photo_top_n := 1
+## 記念写真: 左右の人数がこれより多くかたよるなら、同じ順位のかたまりを左右に分ける
+const PHOTO_MAX_LOPSIDED := 2.0
 ## 表彰台: 1位・2位・3位の台の高さと横の位置(メートル)。4位からは台の左右に立つ
 ## (台の前面に、上から順位の数字と、乗っている人の名前・点数の札を出すので、3位の台でも両方入る高さ)
 const PODIUM_HEIGHTS := [0.95, 0.78, 0.64]
@@ -4238,7 +4240,10 @@ func _podium_cam_scale() -> float:
 	var vp := get_viewport().get_visible_rect().size
 	var aspect := vp.x / maxf(vp.y, 1.0)
 	var hfov := 2.0 * atan(tan(deg_to_rad(42.0) / 2.0) * aspect)
-	var need := (_podium_span() + 1.4) / 2.0 / tan(hfov / 2.0)
+	# (カメラは x = 0 を見る。2位の台だけ広いときなど、台は左右でちがう長さになるので、遠いほうのはしで決める)
+	var left := -(float(_podium_xs[1]) - _podium_width(1) * 0.5)
+	var right := float(_podium_xs[2]) + _podium_width(2) * 0.5
+	var need := (maxf(left, right) + 0.7) / tan(hfov / 2.0)
 	return maxf(1.0, need / 6.0)
 
 
@@ -4289,7 +4294,8 @@ func ceremony_focus(id: int, face: String, kneel: bool = false, gesture: String 
 
 ## 記念写真: ranked は順位の高い順。places: id -> 順位(同じ点数なら同じ順位)。集合写真のように並べる:
 ## 1位の人(同点なら全員)はまん中の台の上。そのあとは順位ごとのかたまりで、2位が左・3位が右・4位が2位の左・5位が3位の右…と、
-## 順位が下がるほど外側へ(順位のかたまりごとに左・右・左…と交互。同じ順位の人はとなりどうし)。上位ほど少し前。
+## 順位が下がるほど外側へ(順位のかたまりごとに、人の少ないほう(同じなら左)へ。同じ順位の人はとなりどうし。
+## ただし同点の人がとても多くて片側にかたよるときは、そのかたまりを左右に分ける)。上位ほど少し前。
 ## 全員が歩いて並ぶ(instant = true ならすぐ並ぶ)。faces: id -> 表情、gestures: id -> ポーズ
 func ceremony_photo(ranked: Array, faces: Dictionary, gestures: Dictionary = {}, instant: bool = false, places: Dictionary = {}) -> void:
 	if _cer_mode == "":
@@ -4323,15 +4329,23 @@ func ceremony_photo(ranked: Array, faces: Dictionary, gestures: Dictionary = {},
 		slots[int(top[k])] = float(k) - float(top.size() - 1) * 0.5
 	var left_edge := -float(top.size() - 1) * 0.5
 	var right_edge := float(top.size() - 1) * 0.5
+	var n_left := 0
+	var n_right := 0
 	for g in range(1, groups.size()):
 		var grp: Array = groups[g]
-		var go_left := g % 2 == 1
+		# (人の少ないほうへ。同じなら左。かたまりを片側に置くと左右が PHOTO_MAX_LOPSIDED 人よりかたよるときは
+		#  (同点の人がとても多いとき)、そのかたまりを左右に分ける: 1位がまん中からずれないように)
+		var go_left := n_left <= n_right
+		var split := grp.size() > 1 and absf(float(n_left - n_right) + (-1.0 if go_left else 1.0) * grp.size()) > PHOTO_MAX_LOPSIDED
 		for k in grp.size():
-			if go_left:
+			var left_now := (n_left <= n_right) if split else go_left
+			if left_now:
 				left_edge -= 1.0
+				n_left += 1
 				slots[int(grp[k])] = left_edge
 			else:
 				right_edge += 1.0
+				n_right += 1
 				slots[int(grp[k])] = right_edge
 	var targets := {}
 	for i in n:

@@ -74,6 +74,10 @@ var _is_host := false
 ## 場面: "end" / "podium" / "intro" / "award" / "photo"
 var _scene := ""
 var _award_i := -1
+## 紹介した称号の文字・今のカードを出したときの _st・参加者が追いかけるときにカードを見せるいちばん短い時間
+var _introduced: Array = []
+var _card_at_st := 0.0
+const FOLLOW_CARD_MIN := 0.8
 var _st := 0.0
 var _steps_done := 0
 var _photo := false
@@ -196,14 +200,18 @@ func photo_pos() -> int:
 
 
 ## 参加者: ホストが進めた場面まで、すぐとぶ(自分の画面の方が先なら何もしない)
+## (称号は、ホストより遅れていても1つずつカードを見せてから次へ: 紹介しないまま記念写真に出る称号を作らない)
 func follow(target: int) -> void:
 	var guard := 0
 	while pos() < target and guard < 32:
 		guard += 1
-		if target >= photo_pos() and not _photo:
-			jump_to_photo()
-		else:
-			advance()
+		if _scene == "award":
+			if not _card.visible:
+				_reveal_card_now()
+				return
+			if _st - _card_at_st < FOLLOW_CARD_MIN:
+				return
+		advance()
 
 
 func _big_label(text: String, size: int, color: Color) -> Label:
@@ -236,6 +244,10 @@ func advance() -> void:
 			_award_i = 0
 			_enter("award")
 		"award":
+			# カードがまだなら、まずカードを出す(タップでドラムロールを早送りしても、称号は飛ばさない)
+			if not _card.visible:
+				_reveal_card_now()
+				return
 			if _award_i + 1 < _awards.size():
 				_award_i += 1
 				_enter("award")
@@ -531,6 +543,27 @@ func _focus(i: int) -> void:
 	AudioDirector.sfx("drumroll", -8.0)
 
 
+## ドラムロールを早送りして、今の称号のカードをすぐ出す
+func _reveal_card_now() -> void:
+	_st = maxf(_st, AWARD_NAME_AT + _roll_time())
+	_update_award()
+
+
+## 紹介した(カードを出した)称号の文字(テスト用: 記念写真の名札の称号と同じになる)
+func introduced_titles() -> Array:
+	return _introduced.duplicate()
+
+
+## 記念写真の名札に出ている称号の文字(テスト用)
+func photo_titles() -> Array:
+	var out := []
+	for id in _tag_titles:
+		var l = _tag_titles[id]
+		if l != null and is_instance_valid(l):
+			out.append(str((l as Label).text))
+	return out
+
+
 func _roll_time() -> float:
 	return AWARD_ROLL_LAST if _award_i == _awards.size() - 1 else AWARD_ROLL
 
@@ -563,6 +596,10 @@ func _update_award() -> void:
 
 ## 大きな称号のカード(くるっと回って表が出る)と、下に理由
 func _show_card(a: Dictionary) -> void:
+	_card_at_st = _st
+	var t := Titles.title_text(a)
+	if not t in _introduced:
+		_introduced.append(t)
 	var good := str(a.get("tone", "good")) == "good"
 	_card_title.text = Titles.title_text(a)
 	UiStyle.set_font_color(_card_title, GameConfig.COLOR_INK if good else Color.WHITE)

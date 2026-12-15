@@ -27,6 +27,7 @@ func _initialize() -> void:
 	# テストは日本語の文字で確かめる(端末の言語に関係なく)
 	Locale.setup("ja")
 	_test_bubble_layout_rules()
+	_test_ui_scale()
 	_test_drop_happens_for_every_seed()
 	_test_otetsuki_when_nothing_behind()
 	_test_found_when_handkerchief_behind()
@@ -736,7 +737,7 @@ func _check_ending() -> void:
 	_check(tr != null and tr.scene() == "end", "試合の終わり: 「試合終了!」から始まる(順位のカードは出さない)")
 	_check(_main.view.in_ceremony(), "試合の終わり: 同じ教室の中でカメラが動く")
 	var scenes := [tr.scene()]
-	for i in 12:
+	for i in 40:
 		tr.advance()
 		if scenes[scenes.size() - 1] != tr.scene():
 			scenes.append(tr.scene())
@@ -745,6 +746,7 @@ func _check_ending() -> void:
 	_check(scenes.slice(0, 4) == ["end", "podium", "intro", "award"] and scenes[scenes.size() - 1] == "photo",
 			"試合の終わり: 試合終了 → 表彰台 → 称号発表 → 称号 → 記念写真(%s)" % str(scenes))
 	_check(tr._photo_ui != null and tr._next_button != null, "試合の終わり: 記念写真に「新しい試合へ」")
+	_check_titles_introduced(tr, "タップを連打しても")
 	# 次の舞台を切りかえても、◀ ▶・名前・ボタンは動かない
 	if tr._stage_prev and tr._stage_next:
 		tr._stage_prev.get_parent().notification(Container.NOTIFICATION_SORT_CHILDREN)
@@ -758,6 +760,18 @@ func _check_ending() -> void:
 				if not (now[k] as Rect2).is_equal_approx(before[k]):
 					moved = true
 		_check(not moved, "試合の終わり: 次の舞台を切りかえても、◀ ▶・名前・ボタンは動かない")
+	# オンラインの参加者: ホストがずっと先(記念写真)まで進めていても、称号を1つずつ見せてから記念写真へ
+	_main._close_titles()
+	_main._match_shown_serial = -1
+	_main._show_match_result()
+	tr = _main._title_reveal
+	for i in 400:
+		if tr.is_done():
+			break
+		tr._st += 0.1
+		tr.follow(tr.photo_pos() + 1)
+	_check(tr.is_done(), "試合の終わり: 参加者もホストに追いついて記念写真へ")
+	_check_titles_introduced(tr, "参加者が遅れていても")
 	# 称号がない試合は、表彰台からそのまま記念写真へ。ルーム主のスキップで記念写真へ
 	_main._close_titles()
 	s.titles = []
@@ -775,6 +789,41 @@ func _check_ending() -> void:
 	_main._close_titles()
 	_check(not _main.view.in_ceremony(), "試合の終わり: 終わると、ふだんのカメラに戻る")
 	_main._on_solo()
+
+
+## 文字の大きさ: 使える高さの低いスマホでも、文字が一定より小さくならない。PC はそのまま。小・中・大
+func _test_ui_scale() -> void:
+	# PC(1920×1080 の画面): そのまま。大は大きく、小は小さく
+	_check(is_equal_approx(UiScale.factor_for(Vector2(1920, 1080), 1), 1.0), "文字の大きさ: PC の「中」はそのまま")
+	_check(UiScale.factor_for(Vector2(1920, 1080), 2) > 1.1 and UiScale.factor_for(Vector2(1920, 1080), 0) < 0.9,
+			"文字の大きさ: 「大」は大きく、「小」は小さく")
+	# Android の横長(2400×1080・devicePixelRatio 2.625 → CSS 914×411)。アドレスバーありは 914×340
+	for css in [Vector2(914, 340), Vector2(914, 411), Vector2(844, 342)]:
+		for ts in 3:
+			var f: float = UiScale.factor_for(css, ts)
+			var base: float = minf(css.x / 1280.0, css.y / 720.0)
+			var px: float = base * f
+			var logical: Vector2 = css / px
+			_check(logical.y >= UiScale.MIN_LOGICAL_H - 1.0 and logical.x >= UiScale.MIN_LOGICAL_W - 1.0,
+					"文字の大きさ: 大きくしても、ゲームの画面がせまくなりすぎない(%s %d: %s)" % [css, ts, logical])
+			if ts == 1:
+				_check(px >= UiScale.MIN_CSS_SCALE - 0.01, "文字の大きさ: 低い画面でも、文字が小さくなりすぎない(%s: %.2f)" % [css, px])
+		_check(UiScale.factor_for(css, 2) > UiScale.factor_for(css, 1), "文字の大きさ: スマホでも「大」は「中」より大きい(%s)" % css)
+
+
+## 記念写真の名札に出る称号は、全部、称号発表でカードを出して紹介したもの(紹介した称号は、全部、名札に出る)
+func _check_titles_introduced(tr: TitleReveal, how: String) -> void:
+	var shown: Array = tr.introduced_titles()
+	var photo: Array = tr.photo_titles()
+	var all_t := []
+	for a in tr._awards:
+		all_t.append(Titles.title_text(a))
+	shown.sort()
+	photo.sort()
+	all_t.sort()
+	_check(not all_t.is_empty(), "記念写真の称号: 称号がある試合で確かめる")
+	_check(shown == all_t, "記念写真の称号: %s、称号は全部カードで紹介する(紹介 %s / 称号 %s)" % [how, str(shown), str(all_t)])
+	_check(photo == shown, "記念写真の称号: %s、名札の称号と紹介した称号が同じ(名札 %s / 紹介 %s)" % [how, str(photo), str(shown)])
 
 
 ## 転ぶ: 床の上でキャラを転ばせると、頭がぐっと下がり、少しして元の高さに戻る

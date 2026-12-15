@@ -116,12 +116,26 @@ static func label(text: String, font_size: int, color: Color) -> Label:
 
 
 ## パネルを画面のまん中に置く(中身の大きさが決まってから呼ぶ)
+## (画面に入りきらないとき(文字を大きくしたスマホなど)は、入りきる大きさまで小さくする)
 static func center(c: Control) -> void:
 	c.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	c.reset_size()
 	var vp := c.get_viewport_rect().size
 	c.size = c.get_combined_minimum_size()
+	var k := minf(1.0, minf((vp.x - CENTER_MARGIN) / maxf(c.size.x, 1.0), (vp.y - CENTER_MARGIN) / maxf(c.size.y, 1.0)))
 	c.position = ((vp - c.size) / 2.0).floor()
+	c.pivot_offset = c.size / 2.0
+	c.scale = Vector2(k, k)
+	c.set_meta("fit_k", k)
+
+
+## center で決めた大きさ(1 = そのまま。ポンと出す動きは、これを最後の大きさにする)
+static func fit_k(c: Control) -> float:
+	return float(c.get_meta("fit_k", 1.0))
+
+
+## center で、画面のふちに残すすき間(上下・左右の合計)
+const CENTER_MARGIN := 16.0
 
 
 ## 色の丸(送った人・点数の表など)
