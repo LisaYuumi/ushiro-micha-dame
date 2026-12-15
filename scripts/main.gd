@@ -482,6 +482,13 @@ func _on_snapshot(snap: Dictionary) -> void:
 	if mode != Mode.GUEST:
 		return
 	state.apply_snapshot(snap)
+	# 試合が終わった状態が届いた = ホストが決めた称号も入っている
+	if state.match_over and not _titles_known:
+		_titles_known = true
+		if _title_reveal and is_instance_valid(_title_reveal):
+			_title_reveal.set_awards(state.titles)
+	elif not state.match_over:
+		_titles_known = false
 	if state.round_serial != _built_serial:
 		_built_serial = state.round_serial
 		_refresh_round()
@@ -1336,6 +1343,8 @@ func _show_match_result() -> void:
 
 
 var _title_rows: Array = []
+## 参加者: ホストが決めた称号が届いたか(届くまでは「試合終了!」のまま待つ)
+var _titles_known := false
 
 
 ## 称号の発表を始める(点数のカードと入れかえ)
@@ -1353,6 +1362,8 @@ func _open_titles() -> void:
 		state.next_stage = state.stage
 	_title_reveal.show_lobby_button = mode == Mode.SOLO
 	if mode == Mode.GUEST:
+		# (称号がまだ届いていなければ、届くまで「試合終了!」のまま待つ)
+		_title_reveal.awards_pending = not _titles_known
 		_title_reveal.setup(view, state, _title_rows, state.titles, "", tr("ホストが次の試合を始めるのを待っています…"))
 	else:
 		_title_reveal.setup(view, state, _title_rows, state.titles, tr("もう一度あそぶ ▶"), "")
@@ -1475,6 +1486,9 @@ func _update_host_pace(voting: bool, delta: float) -> void:
 	if mode != Mode.HOST:
 		_pace_key = ""
 		return
+	# 試合の終わりの演出: ホストの画面が自動で進んだ場面も送る(参加者の画面も同じ順番・同じタイミングで進む)
+	if _title_reveal and is_instance_valid(_title_reveal):
+		state.ending_step = maxi(state.ending_step, _title_reveal.pos())
 	# (いま、ホストのどのボタンを待っているか。変わったら数え直す)
 	var key := ""
 	if rv_on and _prank_reveal.is_running() and _prank_reveal.waiting_next():
@@ -2068,6 +2082,14 @@ func _show_event(e: Dictionary) -> void:
 				_play_result_sounds(e)
 				_show_result(e)
 		"match_over":
+			# 参加者: 称号と最後の点数は、このお知らせの中身を使う(状態(snapshot)は別の道で届くので、
+			# お知らせのほうが先に着くと、称号がまだ空のまま発表を始めて、称号発表を飛ばしていた)
+			if mode == Mode.GUEST and e.has("titles"):
+				state.titles = (e["titles"] as Array).duplicate(true)
+				if e.has("scores"):
+					state.scores = (e["scores"] as Dictionary).duplicate()
+				state.match_over = true
+				_titles_known = true
 			_show_match_result()
 		"ending_skip":
 			# ルーム主が試合の終わりの演出をスキップした: 記念写真へ

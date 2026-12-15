@@ -96,6 +96,15 @@ jobs:
             exit 1
           fi
 
+      - name: Check that online guests see the title reveal
+        run: |
+          timeout 600 ~/godot/godot --headless -s res://tests/guest_titles_test.gd 2>&1 | tee guest_titles.log
+          grep -q "GUEST TITLES PASSED" guest_titles.log
+          if grep -nE "SCRIPT ERROR|Parse Error|FAIL:" guest_titles.log; then
+            echo "::error::参加者の画面で称号発表が出ていません(上のログを参照)"
+            exit 1
+          fi
+
       - name: Check chase hints (stick intro and obstacle "!")
         run: |
           timeout 600 ~/godot/godot --headless -s res://tests/chase_hint_test.gd 2>&1 | tee chase.log

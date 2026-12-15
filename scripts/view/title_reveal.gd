@@ -74,6 +74,8 @@ var _is_host := false
 ## 場面: "end" / "podium" / "intro" / "award" / "photo"
 var _scene := ""
 var _award_i := -1
+## 参加者: ホストが決めた称号がまだ届いていない(届くまで「試合終了!」の場面から先へ進まない。set_awards で届く)
+var awards_pending := false
 ## 紹介した称号の文字・今のカードを出したときの _st・参加者が追いかけるときにカードを見せるいちばん短い時間
 var _introduced: Array = []
 var _card_at_st := 0.0
@@ -194,6 +196,18 @@ func pos() -> int:
 	return photo_pos() + (1 if _flashed else 0)
 
 
+## 参加者: ホストが決めた称号が届いた(届くまでは「試合終了!」のまま待っている)
+func set_awards(awards: Array) -> void:
+	_awards = awards
+	awards_pending = false
+	if _skip_wanted:
+		_skip_wanted = false
+		jump_to_photo()
+
+
+var _skip_wanted := false
+
+
 ## 記念写真の場面の番号
 func photo_pos() -> int:
 	return 3 + _awards.size()
@@ -202,6 +216,9 @@ func photo_pos() -> int:
 ## 参加者: ホストが進めた場面まで、すぐとぶ(自分の画面の方が先なら何もしない)
 ## (称号は、ホストより遅れていても1つずつカードを見せてから次へ: 紹介しないまま記念写真に出る称号を作らない)
 func follow(target: int) -> void:
+	# (称号がまだ届いていなければ、「試合終了!」のまま待つ: 称号の数で場面の番号が変わるので、先へ進むと称号発表を飛ばしてしまう)
+	if awards_pending:
+		return
 	var guard := 0
 	while pos() < target and guard < 32:
 		guard += 1
@@ -234,6 +251,8 @@ func scene() -> String:
 
 ## 次の場面へ早送り(タップ・スペースキー)
 func advance() -> void:
+	if awards_pending and _scene == "end":
+		return
 	match _scene:
 		"end":
 			_enter("podium")
@@ -260,6 +279,10 @@ func advance() -> void:
 
 ## 記念写真まで飛ばす(ルーム主の「スキップ」)
 func jump_to_photo() -> void:
+	# (称号がまだ届いていなければ、届いてから記念写真へ: 記念写真の名札に称号を出すため)
+	if awards_pending:
+		_skip_wanted = true
+		return
 	if _scene == "photo":
 		if not _flashed:
 			_take_photo()
@@ -323,7 +346,7 @@ func _process(delta: float) -> void:
 	_refresh_extras()
 	match _scene:
 		"end":
-			if _st >= END_TIME:
+			if _st >= END_TIME and not awards_pending:
 				_enter("podium")
 		"podium":
 			while _steps_done < _podium_steps().size() and _st >= _step_at(_steps_done):

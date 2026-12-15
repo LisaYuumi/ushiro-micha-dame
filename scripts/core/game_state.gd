@@ -937,7 +937,7 @@ func set_looking_back(actor_id: int, value: bool) -> void:
 			# いたずらっ子に書き換えられた言葉のせいで振り向いた: 送った人は「いたずらっ子の被害者」
 			if st.get("prank", false) and Stamps.says_look(st["kind"]):
 				_stat(st["sender"], "prank_victim")
-				_set_words(int(st["sender"]), "prank_words", [Texts.stamp(str(st["orig"])), Texts.stamp(str(st["kind"]))])
+				_set_words(int(st["sender"]), "prank_words", [sender_word(int(st["sender"]), str(st["orig"])), sender_word(int(st["sender"]), str(st["kind"]))])
 			# 蜃気楼を信じた言葉で振り向いた
 			if st.get("mirage", false):
 				_stat(actor_id, "mirage_fooled")
@@ -1143,14 +1143,14 @@ func send_stamp(sender_id: int, target_id: int, kind: String) -> bool:
 		_stat(sender_id, "amano_sent")
 		if not truthful:
 			_stat(sender_id, "amano_slip")
-			_set_words(sender_id, "amano_words", [Texts.stamp(pressed), Texts.stamp(kind)])
+			_set_words(sender_id, "amano_words", [sender_word(sender_id, pressed), sender_word(sender_id, kind)])
 	var mirage_word := mirage_on and not mirage_done and not mirage_sees_real(sender_id) and Stamps.says_look(kind) \
 			and target.seat_index in mirage_fakes_shown
 	if mirage_on and not mirage_done and mirage_sees_real(sender_id) and truthful \
 			and (target.id == round_dropped_on or target.seat_index in mirage_fakes_shown):
 		# 蜃気楼の中で本物が見えていて、本当のことを伝えた
 		_stat(sender_id, "truth_seer")
-		_set_words(sender_id, "truth_words", [_name_of(target_id), Texts.stamp(kind)])
+		_set_words(sender_id, "truth_words", [_name_of(target_id), sender_word(sender_id, kind)])
 	if not truthful:
 		lie_counts[sender_id] = int(lie_counts.get(sender_id, 0)) + 1
 		_stat(sender_id, "lies")
@@ -1970,6 +1970,17 @@ func _should_prank(sender_id: int) -> bool:
 
 
 ## 称号の理由に使う、実際の言葉(最後のものを残す)
+## その人のスタンプの言葉(画面に出たとおり: 自作の言葉、なければその人のシャッフルの言葉。絵文字つき)。
+## 称号の理由の文に使う(前は決まった言葉「落ちてる」などを使っていて、いたずらっ子に「来てるよ!」に書きかえられたのに
+## 「落ちてる」と出て、起きたことと合っていなかった)。HeadOverlay.stamp_text と同じ決め方
+func sender_word(sender_id: int, kind: String) -> String:
+	var word := str((stamp_words.get(sender_id, {}) as Dictionary).get(kind, ""))
+	if word == "":
+		var pick: Dictionary = stamp_picks.get(sender_id, {})
+		word = Texts.stamp_word(kind, int(pick.get(kind, 0)))
+	return Texts.stamp(kind, word)
+
+
 func _set_words(actor_id: int, key: String, words: Array) -> void:
 	if not match_stats.has(actor_id):
 		match_stats[actor_id] = {}
@@ -2684,7 +2695,7 @@ func _finish(winner_id: int, loser_id: int, reason: String) -> void:
 			for p in prank_log:
 				if int(p["target"]) == loser_id and not Stamps.says_look(str(p["flipped"])):
 					_stat(int(p["sender"]), "prank_victim")
-					_set_words(int(p["sender"]), "prank_words", [Texts.stamp(str(p["orig"])), Texts.stamp(str(p["flipped"]))])
+					_set_words(int(p["sender"]), "prank_words", [sender_word(int(p["sender"]), str(p["orig"])), sender_word(int(p["sender"]), str(p["flipped"]))])
 			_stat(winner_id, "ninja")
 			if _drop_in_blackout:
 				_stat(loser_id, "blackout_missed")
